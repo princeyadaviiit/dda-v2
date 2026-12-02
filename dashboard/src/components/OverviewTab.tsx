@@ -119,7 +119,7 @@ export function OverviewTab({
                         </span>
                       </td>
                       <td className="px-2 py-1.5 tabular-nums text-slate-900">
-                        {snap ? snap.last_price : "—"}
+                        {snap ? snap.last_price.toFixed(sym === "USDJPY" || sym === "XAUUSD" ? 3 : 5) : "—"}
                       </td>
                       <td className="px-2 py-1.5">
                         <StatusBadge label={snap?.h4_trend || "IDLE"} />

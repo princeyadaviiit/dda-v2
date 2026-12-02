@@ -84,7 +84,9 @@ export function MarketsTab({
                   >
                     <td className="px-2 py-1.5 font-semibold text-slate-900">{sym}</td>
                     <td className="px-2 py-1.5 text-slate-500">{m?.chart_symbol || "—"}</td>
-                    <td className="px-2 py-1.5 tabular-nums text-slate-900">{m ? m.last_price : "—"}</td>
+                    <td className="px-2 py-1.5 tabular-nums text-slate-900">
+                      {m ? m.last_price.toFixed(sym === "USDJPY" || sym === "XAUUSD" ? 3 : 5) : "—"}
+                    </td>
                     <td className="px-2 py-1.5 tabular-nums text-slate-700">{m ? m.atr_14.toFixed(5) : "—"}</td>
                     <td className="px-2 py-1.5 tabular-nums text-slate-700">{m ? m.rsi_14.toFixed(1) : "—"}</td>
                     <td className="px-2 py-1.5 tabular-nums text-slate-700">

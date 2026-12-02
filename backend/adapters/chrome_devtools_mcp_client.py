@@ -89,11 +89,17 @@ class ChromeDevToolsMCPClient:
         if not self.configured:
             return {"success": False, "error": "chrome-devtools-mcp unconfigured"}
         try:
+            import re
             pages = await self._client.call_tool("list_pages", {})
-            console = await self._client.call_tool("list_console_messages", {})
+            pages_text = str(pages.get("text", ""))
+            m_tv = re.search(r"(\d+):[^\n]*tradingview\.com", pages_text, re.IGNORECASE)
+            m_any = re.search(r"(\d+):", pages_text)
+            page_id = int(m_tv.group(1)) if m_tv else (int(m_any.group(1)) if m_any else None)
+            console_args = {"pageId": page_id} if page_id is not None else {}
+            console = await self._client.call_tool("list_console_messages", console_args)
             self._last_diagnostics = {
                 "success": True,
-                "pages": pages.get("text", ""),
+                "pages": pages_text,
                 "console_preview": str(console.get("text", ""))[:1000],
                 "checked_at_utc": utc_iso(),
             }

@@ -1,0 +1,27 @@
+# Internal canonical symbols. Map broker-specific aliases explicitly.
+allowed_symbols:
+  - EURUSD
+  - GBPUSD
+  - USDJPY
+  - USDCHF
+  - AUDUSD
+  - USDCAD
+  - NZDUSD
+  - XAUUSD
+
+timeframes:
+  context: H4
+  structure: H1
+  confirmation: M15
+  refinement: M5
+
+# Fill only after validating the actual provider/account.
+provider_symbol_map:
+  EURUSD: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  GBPUSD: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  USDJPY: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  USDCHF: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  AUDUSD: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  USDCAD: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  NZDUSD: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"
+  XAUUSD: "REPLACE_WITH_VERIFIED_PROVIDER_SYMBOL"

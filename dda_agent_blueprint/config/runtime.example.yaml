@@ -1,0 +1,18 @@
+mode: observe
+timezone_storage: UTC
+full_reasoning_min_interval_minutes: 15
+max_concurrent_workflows: 4
+candidate_ai_cooldown_minutes_per_symbol: 15
+max_ai_calls_per_hour: 12
+job_timeout_seconds: 120
+market_data_max_age_seconds: 90
+closed_candle_only_for_chart_signals: true
+telegram:
+  enabled: true
+  allowed_user_ids:
+    - "REPLACE_WITH_YOUR_NUMERIC_TELEGRAM_USER_ID"
+providers:
+  market_data: "REPLACE_WITH_VERIFIED_PROVIDER"
+  news: "REPLACE_WITH_VERIFIED_PROVIDER"
+  sentiment: "optional"
+  execution: "REPLACE_WITH_VERIFIED_FX_GOLD_EXECUTION_PROVIDER"

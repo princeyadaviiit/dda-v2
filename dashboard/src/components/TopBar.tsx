@@ -58,8 +58,8 @@ export function TopBar({
             <span className="text-slate-500">DevTools:</span>
             <StatusBadge label={health?.chrome_devtools_mcp.status || "UNKNOWN"} />
             <span className="text-slate-300">|</span>
-            <span className="text-slate-500">NT-2:</span>
-            <StatusBadge label={health?.nt2.status || "NOT_INSTALLED"} />
+            <span className="text-slate-500">Thinking Engine:</span>
+            <StatusBadge label={health?.antigravity_cli.status || "UNAVAILABLE"} />
             <span className="text-slate-300">|</span>
             <span className="text-slate-500">TG:</span>
             <StatusBadge label={health?.telegram.status || "UNCONFIGURED"} />

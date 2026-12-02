@@ -36,14 +36,17 @@ export function OverviewTab({
 
         <div className="rounded border border-slate-200 bg-white p-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">NT-2 & Reasoning</span>
-            <StatusBadge label={health.nt2.status} />
+            <span className="text-xs font-medium text-slate-500">Antigravity Thinking Engine</span>
+            <StatusBadge label={health.antigravity_cli.status} />
           </div>
           <div className="mt-2 font-mono text-sm font-semibold text-slate-900">
-            AGY: {health.antigravity_cli.cli_available ? health.antigravity_cli.model : "UNAVAILABLE"}
+            {health.antigravity_cli.cli_available
+              ? `${health.antigravity_cli.model}`
+              : "CLI UNAVAILABLE"}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-slate-500" title={health.nt2.detail}>
-            NT-2: {health.nt2.dat_file_present ? ".dat OK" : ".dat missing • not simulated"}
+          <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
+            agy {health.antigravity_cli.cli_version || "—"} • Calls:{" "}
+            {health.antigravity_cli.calls_last_hour}/{health.antigravity_cli.max_calls_per_hour}/hr
           </div>
         </div>
 

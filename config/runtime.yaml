@@ -26,14 +26,10 @@ chrome_devtools_mcp:
 
 antigravity:
   enabled: true
+  role: "central_thinking_engine"
   model: "gemini-4-hydrogen-low"
   timeout_seconds: 45
   prompt_version: "decision-v1"
-
-nt2:
-  enabled: false
-  required_by_blueprint: true
-  note: "Set NT2_ENABLED=true and NT2_COMMAND/NT2_ENDPOINT when real NT-2 binary is available."
 
 telegram:
   enabled: true
@@ -41,6 +37,7 @@ telegram:
   poll_interval_seconds: 15
 
 providers:
+  thinking_engine: "antigravity-cli"
   market_data: "tradingview-mcp"
   browser_diagnostics: "chrome-devtools-mcp"
   news: "forexfactory-calendar"

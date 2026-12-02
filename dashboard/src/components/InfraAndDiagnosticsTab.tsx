@@ -68,22 +68,34 @@ export function InfraAndDiagnosticsTab({ health }: { health: SystemHealth }) {
           </div>
         </div>
 
-        {/* NT-2 Thinking Engine */}
+        {/* Antigravity CLI Thinking Engine */}
         <div className="rounded border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-            <h3 className="text-sm font-semibold text-slate-900">NT-2 Thinking Engine</h3>
-            <StatusBadge label={health.nt2.status} />
+            <h3 className="text-sm font-semibold text-slate-900">Antigravity CLI Thinking Engine</h3>
+            <StatusBadge label={health.antigravity_cli.status} />
           </div>
           <div className="mt-2 space-y-1 font-mono text-[11px] text-slate-700">
-            <div>Configured: {String(health.nt2.configured)}</div>
-            <div>Running: {String(health.nt2.running)}</div>
-            <div>Interface: {health.nt2.interface_type}</div>
-            <div>.dat File Present: {String(health.nt2.dat_file_present)}</div>
-            <div className="rounded border border-amber-200 bg-amber-50 p-1.5 text-[10px] text-amber-900">
-              {health.nt2.detail}
+            <div>CLI Version: {health.antigravity_cli.cli_version || "—"}</div>
+            <div>Model: {health.antigravity_cli.model}</div>
+            <div>
+              Registered MCPs:{" "}
+              {health.antigravity_cli.mcp_servers_registered.length > 0
+                ? health.antigravity_cli.mcp_servers_registered.join(", ")
+                : "None"}
             </div>
-            {health.nt2.dat_file_error && (
-              <div className="text-[10px] text-slate-500">{health.nt2.dat_file_error}</div>
+            <div>
+              Last Latency:{" "}
+              {health.antigravity_cli.last_latency_ms != null
+                ? `${Math.round(health.antigravity_cli.last_latency_ms)} ms`
+                : "—"}
+            </div>
+            <div className="truncate text-[10px] text-slate-500" title={health.antigravity_cli.executable}>
+              Binary: {health.antigravity_cli.executable || "Not found"}
+            </div>
+            {health.antigravity_cli.last_error && (
+              <div className="rounded border border-amber-200 bg-amber-50 p-1.5 text-[10px] text-amber-900">
+                {health.antigravity_cli.last_error}
+              </div>
             )}
           </div>
         </div>
@@ -94,7 +106,7 @@ export function InfraAndDiagnosticsTab({ health }: { health: SystemHealth }) {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
           <div>
             <h3 className="text-sm font-semibold text-slate-900">
-              Antigravity CLI Orchestration & Reasoning Worker (BOT 06)
+              Antigravity CLI Reasoning Invocations (BOT 06)
             </h3>
             <p className="font-mono text-[11px] text-slate-500">
               Model: {health.antigravity_cli.model} • Calls Last Hour:{" "}
@@ -102,7 +114,7 @@ export function InfraAndDiagnosticsTab({ health }: { health: SystemHealth }) {
               Cooldown: {health.antigravity_cli.cooldown_minutes}m
             </p>
           </div>
-          <StatusBadge label={health.antigravity_cli.cli_available ? "OPERATIONAL" : "UNAVAILABLE"} />
+          <StatusBadge label={health.antigravity_cli.status} />
         </div>
 
         <div className="max-h-72 overflow-y-auto">

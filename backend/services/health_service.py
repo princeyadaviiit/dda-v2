@@ -1,9 +1,7 @@
 """Independent Health Monitoring Service across all DDA Agent subsystems."""
 from __future__ import annotations
 
-from typing import Any
-
-from backend.adapters import ChromeDevToolsMCPClient, NT2Client, TradingViewMCPClient
+from backend.adapters import ChromeDevToolsMCPClient, TradingViewMCPClient
 from backend.config import Settings
 from backend.database import Repository
 from backend.models import SystemHealth, utc_iso
@@ -21,7 +19,6 @@ class HealthService:
         repo: Repository,
         tv_client: TradingViewMCPClient,
         cd_client: ChromeDevToolsMCPClient,
-        nt2_client: NT2Client,
         ai_worker: AIReasoningWorker,
         telegram: TelegramService,
         execution_gateway: ExecutionGateway,
@@ -30,7 +27,6 @@ class HealthService:
         self.repo = repo
         self.tv_client = tv_client
         self.cd_client = cd_client
-        self.nt2_client = nt2_client
         self.ai_worker = ai_worker
         self.telegram = telegram
         self.execution_gateway = execution_gateway
@@ -39,7 +35,7 @@ class HealthService:
     async def run_probe(self) -> SystemHealth:
         tv_status = await self.tv_client.probe()
         cd_status = await self.cd_client.probe()
-        nt2_status = await self.nt2_client.probe()
+        agy_status = await self.ai_worker.probe()
         cdp_ok, _, _ = await self.tv_client.check_cdp()
 
         snapshots = self.repo.get_market_snapshots()
@@ -49,7 +45,7 @@ class HealthService:
         overall = "HEALTHY"
         if not tv_status.connected or not cdp_ok:
             overall = "UNHEALTHY"
-        elif not cd_status.connected or nt2_status.status in {"NOT_INSTALLED", "UNAVAILABLE"}:
+        elif not cd_status.connected or not agy_status.operational:
             overall = "DEGRADED"
 
         health = SystemHealth(
@@ -61,8 +57,7 @@ class HealthService:
             cdp_url=f"http://{self.settings.tv_cdp_host}:{self.settings.tv_cdp_port}",
             tradingview_mcp=tv_status,
             chrome_devtools_mcp=cd_status,
-            nt2=nt2_status,
-            antigravity_cli=self.ai_worker.get_status(),
+            antigravity_cli=agy_status,
             telegram=self.telegram.get_status(),
             database={"path": self.settings.db_path.name, "mode": "SQLite WAL", "status": "OK"},
             data_freshness={

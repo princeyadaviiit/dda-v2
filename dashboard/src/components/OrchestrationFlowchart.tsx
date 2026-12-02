@@ -5,7 +5,7 @@ import type { PipelineNodeState, PipelineState } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 
 const STAGE_COLUMNS: Array<{ title: string; ids: string[] }> = [
-  { title: "1. Infrastructure", ids: ["tradingview_mcp", "chrome_devtools_mcp", "nt2_engine"] },
+  { title: "1. Infrastructure", ids: ["tradingview_mcp", "chrome_devtools_mcp", "antigravity_engine"] },
   { title: "2. Ingestion", ids: ["market_data", "data_validation"] },
   { title: "3. Analytical Agents", ids: ["bot_01_scout", "bot_02_news", "bot_03_sentiment", "bot_04_charts"] },
   { title: "4. Confluence & AI", ids: ["confluence", "bot_06_decision"] },

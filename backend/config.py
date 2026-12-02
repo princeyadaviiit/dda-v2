@@ -74,18 +74,12 @@ class Settings:
         ).split()
     )
 
-    # Antigravity CLI
+    # Antigravity CLI Thinking Engine
     agy_executable: str = field(
         default_factory=lambda: os.getenv("AGY_EXECUTABLE", r"C:\Users\forwe\AppData\Local\agy\bin\agy.exe")
     )
     agy_model: str = field(default_factory=lambda: os.getenv("AGY_MODEL", "gemini-4-hydrogen-low"))
     agy_timeout_seconds: int = field(default_factory=lambda: _env_int("AGY_TIMEOUT_SECONDS", 45))
-
-    # NT-2 Thinking Engine (must not be simulated if absent)
-    nt2_enabled: bool = field(default_factory=lambda: _env_bool("NT2_ENABLED", False))
-    nt2_command: str = field(default_factory=lambda: os.getenv("NT2_COMMAND", "").strip())
-    nt2_endpoint: str = field(default_factory=lambda: os.getenv("NT2_ENDPOINT", "").strip())
-    nt2_dat_path: str = field(default_factory=lambda: os.getenv("NT2_DAT_PATH", "").strip())
 
     # Telegram (secrets kept only in memory/env; never serialized to API/logs)
     telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
@@ -165,8 +159,8 @@ class Settings:
                     "closed_candle_only_for_chart_signals", True
                 ),
                 "cdp_endpoint": f"http://{self.tv_cdp_host}:{self.tv_cdp_port}",
+                "thinking_engine": "antigravity-cli",
                 "agy_model": self.agy_model,
-                "nt2_enabled": self.nt2_enabled,
                 "telegram_configured": bool(self.telegram_bot_token),
                 "telegram_allowed_user_count": len(self.telegram_allowed_user_ids),
             },

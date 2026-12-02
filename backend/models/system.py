@@ -1,4 +1,4 @@
-"""System health, MCP, NT-2, orchestration pipeline, and log models."""
+"""System health, MCP, Antigravity Thinking Engine, orchestration pipeline, and log models."""
 from __future__ import annotations
 
 from typing import Any, Literal
@@ -20,15 +20,21 @@ class MCPServerStatus(BaseModel):
     command: str = ""
 
 
-class NT2Status(BaseModel):
-    configured: bool = False
-    running: bool = False
-    status: Literal["OPERATIONAL", "DEGRADED", "UNAVAILABLE", "NOT_INSTALLED"] = "NOT_INSTALLED"
-    interface_type: str = "none"
-    dat_file_present: bool = False
-    dat_file_error: str = "No project .dat configuration file found on host."
+class ThinkingEngineStatus(BaseModel):
+    enabled: bool = True
+    cli_available: bool = False
+    operational: bool = False
+    status: Literal["OPERATIONAL", "DEGRADED", "UNAVAILABLE"] = "UNAVAILABLE"
+    executable: str = ""
+    cli_version: str = ""
+    model: str = ""
+    mcp_servers_registered: list[str] = Field(default_factory=list)
+    calls_last_hour: int = 0
+    max_calls_per_hour: int = 16
+    cooldown_minutes: int = 15
+    last_latency_ms: float | None = None
     last_checked_utc: str = Field(default_factory=utc_iso)
-    detail: str = "No NT-2 binary, service, or endpoint found on host. Not simulated."
+    last_error: str | None = None
 
 
 class PipelineNodeState(BaseModel):
@@ -65,8 +71,7 @@ class SystemHealth(BaseModel):
     cdp_url: str = "http://127.0.0.1:9222"
     tradingview_mcp: MCPServerStatus
     chrome_devtools_mcp: MCPServerStatus
-    nt2: NT2Status
-    antigravity_cli: dict[str, Any] = Field(default_factory=dict)
+    antigravity_cli: ThinkingEngineStatus
     telegram: dict[str, Any] = Field(default_factory=dict)
     database: dict[str, Any] = Field(default_factory=dict)
     data_freshness: dict[str, Any] = Field(default_factory=dict)

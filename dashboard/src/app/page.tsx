@@ -18,7 +18,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "markets", label: "Markets & ICT Analysis" },
   { id: "agents", label: "Orchestration & 6 Agents" },
   { id: "signals", label: "Signals & Risk Policy" },
-  { id: "infra", label: "MCP, NT-2 & AI Worker" },
+  { id: "infra", label: "MCP & Antigravity Engine" },
   { id: "logs", label: "Telegram & System Logs" },
 ];
 

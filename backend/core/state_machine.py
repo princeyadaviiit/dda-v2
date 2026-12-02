@@ -9,7 +9,7 @@ from backend.models import PipelineNodeState, PipelineState, utc_iso, utc_now
 PIPELINE_TOPOLOGY: list[tuple[str, str, str, list[str]]] = [
     ("tradingview_mcp", "TradingView MCP", "INFRA", []),
     ("chrome_devtools_mcp", "Chrome DevTools MCP", "INFRA", []),
-    ("nt2_engine", "NT-2 Engine", "INFRA", []),
+    ("antigravity_engine", "Antigravity CLI Thinking Engine", "INFRA", []),
     ("market_data", "Market Data Fetch", "MARKET_DATA", ["tradingview_mcp"]),
     ("data_validation", "Data Validation", "DATA_VALIDATION", ["market_data"]),
     ("bot_01_scout", "BOT 01: Scout", "SIX_AGENTS", ["data_validation"]),
@@ -44,7 +44,7 @@ class PipelineStateTracker:
         self.state.current_stage = "INITIALIZING"
         self.state.last_cycle_started_utc = utc_iso()
         for n in self.state.nodes:
-            if n.id not in {"tradingview_mcp", "chrome_devtools_mcp", "nt2_engine"}:
+            if n.id not in {"tradingview_mcp", "chrome_devtools_mcp", "antigravity_engine"}:
                 n.status = "IDLE"
                 n.latency_ms = 0.0
                 n.detail = "Pending in current cycle"

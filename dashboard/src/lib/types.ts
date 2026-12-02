@@ -10,15 +10,21 @@ export interface MCPServerStatus {
   command: string;
 }
 
-export interface NT2Status {
-  configured: boolean;
-  running: boolean;
-  status: "OPERATIONAL" | "DEGRADED" | "UNAVAILABLE" | "NOT_INSTALLED";
-  interface_type: string;
-  dat_file_present: boolean;
-  dat_file_error: string;
+export interface ThinkingEngineStatus {
+  enabled: boolean;
+  cli_available: boolean;
+  operational: boolean;
+  status: "OPERATIONAL" | "DEGRADED" | "UNAVAILABLE";
+  executable: string;
+  cli_version: string;
+  model: string;
+  mcp_servers_registered: string[];
+  calls_last_hour: number;
+  max_calls_per_hour: number;
+  cooldown_minutes: number;
+  last_latency_ms: number | null;
   last_checked_utc: string;
-  detail: string;
+  last_error: string | null;
 }
 
 export interface PipelineNodeState {
@@ -55,16 +61,7 @@ export interface SystemHealth {
   cdp_url: string;
   tradingview_mcp: MCPServerStatus;
   chrome_devtools_mcp: MCPServerStatus;
-  nt2: NT2Status;
-  antigravity_cli: {
-    enabled: boolean;
-    cli_available: boolean;
-    executable: string;
-    model: string;
-    calls_last_hour: number;
-    max_calls_per_hour: number;
-    cooldown_minutes: number;
-  };
+  antigravity_cli: ThinkingEngineStatus;
   telegram: {
     enabled: boolean;
     configured: boolean;

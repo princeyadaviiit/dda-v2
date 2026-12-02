@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.adapters import MarketDataNormalizer, NT2Client
+from backend.adapters import MarketDataNormalizer
 from backend.agents import ChartsAgent, DecisionAgent, NewsAgent, RiskAgent, ScoutAgent, SentimentAgent
 from backend.config import Settings
 from backend.core import Orchestrator
@@ -158,15 +158,31 @@ def test_normalizer_rejects_unknown_invalid_and_out_of_order() -> None:
     assert dq3 == DataQuality.INVALID_PRICE
 
 
-def test_nt2_never_simulated_when_missing() -> None:
-    s = Settings(nt2_enabled=False, nt2_command="", nt2_endpoint="", nt2_dat_path="")
-    client = NT2Client(s)
-    import asyncio
-    st = asyncio.run(client.probe())
-    assert st.configured is False
-    assert st.running is False
-    assert st.status == "NOT_INSTALLED"
-    assert st.dat_file_present is False
+@pytest.mark.asyncio
+async def test_antigravity_thinking_engine_probe() -> None:
+    from backend.services import AIReasoningWorker
+
+    db = Database(":memory:")
+    repo = Repository(db)
+
+    # Configured host binary
+    s_real = Settings()
+    worker_real = AIReasoningWorker(s_real, repo)
+    st_real = await worker_real.probe()
+    assert st_real.cli_available is True
+    assert st_real.operational is True
+    assert st_real.status == "OPERATIONAL"
+    assert st_real.cli_version != ""
+
+    # Missing binary fails closed without simulation
+    s_missing = Settings(agy_executable=r"C:\nonexistent\agy_missing.exe")
+    worker_missing = AIReasoningWorker(s_missing, repo)
+    worker_missing.resolve_executable = lambda: None  # type: ignore[method-assign]
+    st_missing = await worker_missing.probe()
+    assert st_missing.cli_available is False
+    assert st_missing.operational is False
+    assert st_missing.status == "UNAVAILABLE"
+    db.close()
 
 
 def test_scout_news_sentiment_and_risk_agents() -> None:

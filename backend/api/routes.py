@@ -101,14 +101,14 @@ def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> 
             "tradingview_mcp": orchestrator.tv_client.get_cached_status().model_dump(),
             "chrome_devtools_mcp": orchestrator.cd_client.get_cached_status().model_dump(),
             "chrome_diagnostics": orchestrator.cd_client.get_last_diagnostics(),
-            "nt2": orchestrator.nt2_client.get_cached_status().model_dump(),
+            "antigravity_cli": orchestrator.ai_worker.get_status().model_dump(),
             "timestamp_utc": utc_iso(),
         }
 
     @router.get("/ai-worker")
     async def get_ai_worker() -> dict[str, Any]:
         return {
-            "status": orchestrator.ai_worker.get_status(),
+            "status": orchestrator.ai_worker.get_status().model_dump(),
             "jobs": orchestrator.repo.get_ai_jobs(limit=50),
         }
 

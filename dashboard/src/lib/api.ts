@@ -39,7 +39,7 @@ export const api = {
       tradingview_mcp: Record<string, unknown>;
       chrome_devtools_mcp: Record<string, unknown>;
       chrome_diagnostics: Record<string, unknown>;
-      nt2: Record<string, unknown>;
+      antigravity_cli: Record<string, unknown>;
     }>("/api/mcp/status"),
   getAiWorker: () =>
     fetchJson<{ status: Record<string, unknown>; jobs: Array<Record<string, unknown>> }>("/api/ai-worker"),

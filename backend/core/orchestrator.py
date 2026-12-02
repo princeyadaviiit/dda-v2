@@ -9,7 +9,6 @@ from uuid import uuid4
 from backend.adapters import (
     ChromeDevToolsMCPClient,
     MarketDataNormalizer,
-    NT2Client,
     NewsAdapter,
     SentimentAdapter,
     TradingViewMCPClient,
@@ -56,7 +55,6 @@ class Orchestrator:
 
         self.tv_client = TradingViewMCPClient(settings)
         self.cd_client = ChromeDevToolsMCPClient(settings)
-        self.nt2_client = NT2Client(settings)
         self.normalizer = MarketDataNormalizer(
             allowed_symbols=settings.allowed_symbols,
             pip_sizes=settings.pip_sizes,
@@ -73,7 +71,6 @@ class Orchestrator:
             repo=repo,
             tv_client=self.tv_client,
             cd_client=self.cd_client,
-            nt2_client=self.nt2_client,
             ai_worker=self.ai_worker,
             telegram=self.telegram,
             execution_gateway=self.execution_gateway,
@@ -233,9 +230,9 @@ class Orchestrator:
             f"{health.chrome_devtools_mcp.status} ({health.chrome_devtools_mcp.tool_count} tools)",
         )
         self.tracker.update_node(
-            "nt2_engine",
-            "SUCCESS" if health.nt2.running else "UNAVAILABLE",
-            health.nt2.detail[:140],
+            "antigravity_engine",
+            "SUCCESS" if health.antigravity_cli.operational else ("WARN" if health.antigravity_cli.cli_available else "ERROR"),
+            f"{health.antigravity_cli.status} (agy {health.antigravity_cli.cli_version or 'unknown'} • {health.antigravity_cli.model})",
         )
 
     async def run_full_cycle(self, trigger_source: str = "MANUAL", force: bool = False) -> dict[str, Any]:
@@ -594,7 +591,7 @@ class Orchestrator:
             f"Overall: `{h.overall_status}` | Mode: `{h.execution_mode}`\n"
             f"TradingView MCP: `{h.tradingview_mcp.status}` | CDP: `{h.cdp_connected}`\n"
             f"Chrome DevTools MCP: `{h.chrome_devtools_mcp.status}`\n"
-            f"NT-2: `{h.nt2.status}`\n"
+            f"Antigravity Engine: `{h.antigravity_cli.status}` (`{h.antigravity_cli.model}`)\n"
             f"Kill Switch: `{self.repo.get_kill_switch()}` | Paused: `{self._paused}`"
         )
 

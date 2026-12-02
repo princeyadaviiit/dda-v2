@@ -61,7 +61,9 @@ class ChromeDevToolsMCPClient:
                 connected = True
                 status = "CONNECTED"
                 self._last_diagnostics = {
-                    "pages_summary": text,
+                    **self._last_diagnostics,
+                    "success": True,
+                    "pages": text,
                     "checked_at_utc": utc_iso(),
                 }
             else:

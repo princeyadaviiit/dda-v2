@@ -1,0 +1,33 @@
+# Secrets and local environment
+.env
+.env.local
+*.key
+*.pem
+credentials*.json
+
+# Databases and WAL files
+*.db
+*.db-shm
+*.db-wal
+backups/
+
+# Runtime logs and temporary data
+logs/
+scratch/
+screenshots/
+*.log
+*.pid
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node.js / Next.js
+dashboard/node_modules/
+dashboard/.next/
+dashboard/out/
+node_modules/
+npm-debug.log*

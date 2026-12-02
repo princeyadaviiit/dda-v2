@@ -1,0 +1,33 @@
+# Deterministic Risk Policy Configuration — SIGNAL-ONLY MODE ENFORCED
+mode: signal_only
+live_trading_enabled: false
+hard_deny_execution: true
+
+ruleset_version: "risk-v1.0"
+risk_per_trade_fraction: 0.0025
+max_daily_loss_fraction: 0.01
+max_weekly_drawdown_fraction: 0.03
+max_concurrent_positions: 3
+max_correlated_exposure_fraction: 0.005
+minimum_risk_reward: 1.5
+target_risk_reward: 2.5
+min_stop_atr_multiple: 0.5
+max_stop_atr_multiple: 4.0
+
+max_spread_pips:
+  EURUSD: 1.8
+  GBPUSD: 2.2
+  USDJPY: 2.0
+  USDCHF: 2.2
+  AUDUSD: 2.2
+  USDCAD: 2.2
+  NZDUSD: 2.6
+  XAUUSD: 45.0
+
+event_blackout:
+  high_impact_minutes_before: 20
+  high_impact_minutes_after: 15
+
+kill_switch:
+  enabled: false
+  block_new_entries: true

@@ -1,0 +1,44 @@
+# Signal Engine & ICT Strategy Configuration
+ruleset_version: "signal-v1.0"
+
+five_factor_model:
+  max_score: 5
+  min_threshold: 3
+
+weighted_model:
+  max_score: 100
+  min_threshold: 60
+  weights:
+    htf_structure_and_fvg: 30
+    ltf_trigger_and_liquidity: 25
+    momentum_macd_rsi_atr: 20
+    order_block_and_ote_zone: 15
+    macro_news_and_sentiment: 10
+
+setup_families:
+  - trend_pullback
+  - breakout_retest
+  - range_reversal
+
+indicators:
+  atr_period: 14
+  ema_fast: 20
+  ema_slow: 50
+  ema_trend: 200
+  rsi_period: 14
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  pivot_left: 3
+  pivot_right: 3
+  fvg_min_atr_ratio: 0.15
+  ote_fib_low: 0.618
+  ote_fib_high: 0.786
+
+mandatory_checks:
+  require_allowlisted_symbol: true
+  require_fresh_data: true
+  require_explicit_direction: true
+  require_invalidation_level: true
+  require_min_rr: true
+  allow_unknown_news_sentiment: true

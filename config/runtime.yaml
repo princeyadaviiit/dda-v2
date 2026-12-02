@@ -1,0 +1,48 @@
+mode: signal_only
+timezone_storage: UTC
+analysis_cycle_minutes: 15
+full_reasoning_min_interval_minutes: 15
+max_concurrent_workflows: 1
+candidate_ai_cooldown_minutes_per_symbol: 15
+max_ai_calls_per_hour: 16
+job_timeout_seconds: 120
+market_data_max_age_seconds: 90
+health_check_interval_seconds: 30
+closed_candle_only_for_chart_signals: true
+
+tradingview_mcp:
+  cdp_host: "127.0.0.1"
+  cdp_port: 9222
+  bars_h4: 60
+  bars_h1: 80
+  bars_m15: 100
+  timeout_seconds: 25
+  max_retries: 3
+
+chrome_devtools_mcp:
+  enabled: true
+  browser_url: "http://127.0.0.1:9222"
+  timeout_seconds: 20
+
+antigravity:
+  enabled: true
+  model: "gemini-4-hydrogen-low"
+  timeout_seconds: 45
+  prompt_version: "decision-v1"
+
+nt2:
+  enabled: false
+  required_by_blueprint: true
+  note: "Set NT2_ENABLED=true and NT2_COMMAND/NT2_ENDPOINT when real NT-2 binary is available."
+
+telegram:
+  enabled: true
+  poll_commands: true
+  poll_interval_seconds: 15
+
+providers:
+  market_data: "tradingview-mcp"
+  browser_diagnostics: "chrome-devtools-mcp"
+  news: "forexfactory-calendar"
+  sentiment: "unavailable-by-default"
+  execution: "HARD_DENY_SIGNAL_ONLY"

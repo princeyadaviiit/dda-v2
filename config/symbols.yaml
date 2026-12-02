@@ -1,0 +1,44 @@
+# Canonical allowlisted symbols only. Reject any symbol outside this list.
+allowed_symbols:
+  - EURUSD
+  - GBPUSD
+  - USDJPY
+  - USDCHF
+  - AUDUSD
+  - USDCAD
+  - NZDUSD
+  - XAUUSD
+
+timeframes:
+  context: H4
+  structure: H1
+  confirmation: M15
+  refinement: M5
+
+# TradingView resolution parameter mapping
+tv_resolutions:
+  H4: "240"
+  H1: "60"
+  M15: "15"
+  M5: "5"
+
+# Explicit TradingView chart symbols (verified via TradingView MCP)
+provider_symbol_map:
+  EURUSD: "FX:EURUSD"
+  GBPUSD: "FX:GBPUSD"
+  USDJPY: "FX:USDJPY"
+  USDCHF: "FX:USDCHF"
+  AUDUSD: "FX:AUDUSD"
+  USDCAD: "FX:USDCAD"
+  NZDUSD: "FX:NZDUSD"
+  XAUUSD: "OANDA:XAUUSD"
+
+pip_sizes:
+  EURUSD: 0.0001
+  GBPUSD: 0.0001
+  USDJPY: 0.01
+  USDCHF: 0.0001
+  AUDUSD: 0.0001
+  USDCAD: 0.0001
+  NZDUSD: 0.0001
+  XAUUSD: 0.1

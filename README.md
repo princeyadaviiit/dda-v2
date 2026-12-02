@@ -1,6 +1,8 @@
 # DDA Agent — Autonomous Forex & Gold Signal Intelligence System
 
 > **SIGNAL-ONLY MODE ENFORCED** — Broker order execution is permanently disabled at the code level (`ExecutionGateway.submit_order()` raises `RuntimeError`).
+>
+> For a complete explanation of every project capability, analytical rule, API route, Telegram command, and **every single dashboard button**, see [FEATURES_AND_CAPABILITIES.md](FEATURES_AND_CAPABILITIES.md).
 
 ---
 

@@ -80,6 +80,7 @@ export interface SystemHealth {
   };
   data_freshness: {
     tracked_symbols: number;
+    selected_symbols?: number;
     expected_symbols: number;
     last_update_utc: string | null;
     max_data_age_seconds: number | null;
@@ -153,6 +154,10 @@ export interface SignalRecord {
   rejection_reasons: string[];
   agent_summary: Record<string, unknown>;
   created_at: string;
+  hit_price?: number | null;
+  hit_level?: string | null;
+  closed_at?: string | null;
+  outcome_reason?: string | null;
 }
 
 export interface SystemEvent {
@@ -183,6 +188,7 @@ export interface OverviewResponse {
   broker_execution_enabled: boolean;
   kill_switch_active: boolean;
   paused: boolean;
+  selected_symbols?: string[];
   health: SystemHealth;
   pipeline: PipelineState;
   markets: MarketSnapshot[];
@@ -192,6 +198,7 @@ export interface OverviewResponse {
     execution_mode: string;
     live_trading_enabled: boolean;
     allowed_symbols: string[];
+    selected_symbols?: string[];
     timeframes: Record<string, string>;
     provider_symbol_map: Record<string, string>;
     risk_policy: Record<string, unknown>;

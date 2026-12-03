@@ -308,6 +308,37 @@ class Repository:
                 ),
             )
 
+    def update_signal_outcome(
+        self,
+        signal_id: str,
+        new_status: str,
+        hit_price: float,
+        hit_level: str,
+        closed_at: str,
+        outcome_reason: str,
+    ) -> dict[str, Any] | None:
+        with self.db.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM signals WHERE signal_id = ?",
+                (signal_id,),
+            ).fetchone()
+            if not row:
+                return None
+            try:
+                payload = json.loads(row["payload_json"])
+            except json.JSONDecodeError:
+                payload = {"signal_id": signal_id}
+            payload["status"] = new_status
+            payload["hit_price"] = hit_price
+            payload["hit_level"] = hit_level
+            payload["closed_at"] = closed_at
+            payload["outcome_reason"] = outcome_reason
+            conn.execute(
+                "UPDATE signals SET status = ?, payload_json = ? WHERE signal_id = ?",
+                (new_status, json.dumps(payload), signal_id),
+            )
+            return payload
+
     def get_signals(self, limit: int = 100, status: str | None = None, symbol: str | None = None) -> list[dict[str, Any]]:
         query = "SELECT payload_json FROM signals WHERE 1=1"
         params: list[Any] = []
@@ -482,3 +513,23 @@ class Repository:
 
     def set_kill_switch(self, enabled: bool) -> None:
         self.set_state("kill_switch", "true" if enabled else "false")
+
+    def get_selected_symbols(self, allowed_symbols: list[str]) -> list[str]:
+        raw = self.get_state("selected_symbols", "")
+        if raw == "":
+            return list(allowed_symbols)
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return list(allowed_symbols)
+        if not isinstance(parsed, list):
+            return list(allowed_symbols)
+        selected_set = {str(x).upper() for x in parsed}
+        return [sym for sym in allowed_symbols if sym in selected_set]
+
+    def set_selected_symbols(self, symbols: list[str], allowed_symbols: list[str]) -> list[str]:
+        allowed_set = set(allowed_symbols)
+        requested_set = {str(s).upper() for s in symbols if str(s).upper() in allowed_set}
+        normalized = [sym for sym in allowed_symbols if sym in requested_set]
+        self.set_state("selected_symbols", json.dumps(normalized))
+        return normalized

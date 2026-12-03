@@ -12,6 +12,8 @@ const TONE_MAP: Record<string, string> = {
   APPROVED: "border-emerald-300 bg-emerald-50 text-emerald-800",
   SENT: "border-emerald-300 bg-emerald-50 text-emerald-800",
   VERIFIED: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  TP_HIT: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  TARGET_1_HIT: "border-emerald-300 bg-emerald-50 text-emerald-800",
 
   SELL: "border-red-300 bg-red-50 text-red-800",
   BEARISH: "border-red-300 bg-red-50 text-red-800",
@@ -21,6 +23,8 @@ const TONE_MAP: Record<string, string> = {
   REJECTED: "border-red-300 bg-red-50 text-red-800",
   VETOED: "border-red-300 bg-red-50 text-red-800",
   FAILED: "border-red-300 bg-red-50 text-red-800",
+  SL_HIT: "border-red-300 bg-red-50 text-red-800",
+  STOP_HIT: "border-red-300 bg-red-50 text-red-800",
 
   DEGRADED: "border-amber-300 bg-amber-50 text-amber-800",
   WARN: "border-amber-300 bg-amber-50 text-amber-800",
@@ -32,9 +36,11 @@ const TONE_MAP: Record<string, string> = {
   UNKNOWN: "border-slate-300 bg-slate-50 text-slate-700",
 
   RUNNING: "border-blue-300 bg-blue-50 text-blue-800",
+  SELECTED: "border-blue-300 bg-blue-50 text-blue-800",
   NO_TRADE: "border-slate-300 bg-slate-50 text-slate-700",
   IDLE: "border-slate-200 bg-slate-50 text-slate-600",
   SKIPPED: "border-slate-200 bg-slate-50 text-slate-500",
+  EXCLUDED: "border-slate-200 bg-slate-50 text-slate-400",
   NEUTRAL: "border-slate-200 bg-slate-50 text-slate-700",
 };
 

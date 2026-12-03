@@ -43,3 +43,7 @@ class Signal(BaseModel):
     rejection_reasons: list[str] = Field(default_factory=list)
     agent_summary: dict[str, Any] = Field(default_factory=dict)
     created_at: str = Field(default_factory=utc_iso)
+    hit_price: float | None = None
+    hit_level: str | None = None
+    closed_at: str | None = None
+    outcome_reason: str | None = None

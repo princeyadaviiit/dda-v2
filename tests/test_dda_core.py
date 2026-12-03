@@ -343,3 +343,172 @@ def test_normalizer_marks_unclosed_candle_properly() -> None:
     assert len(bars) == 1
     assert bars[0].is_closed is False
 
+
+@pytest.mark.asyncio
+async def test_sl_tp_hit_detection_and_clean_telegram_alerts() -> None:
+    from backend.models import EntryZone, SetupType, Signal
+    from backend.services import TelegramService
+
+    s = Settings(db_path=":memory:", telegram_bot_token="", telegram_chat_id="")
+    db = Database(":memory:")
+    repo = Repository(db)
+    orch = Orchestrator(s, repo)
+    tg = TelegramService(s, repo)
+
+    created = "2026-12-03T10:00:00Z"
+    sig_buy = Signal(
+        signal_id="sig-tp-1",
+        correlation_id="cid-tp-1",
+        symbol="EURUSD",
+        action=Action.BUY,
+        direction=Direction.BUY,
+        setup_type=SetupType.ICT_SWEEP_OB_FVG,
+        timeframe="M15",
+        entry_zone=EntryZone(low=1.0835, high=1.0842),
+        entry_price=1.0840,
+        stop_loss=1.0810,
+        take_profit=[1.0875, 1.0898, 1.0910],
+        invalidation_reason="M15 close below 1.0810",
+        planned_rr=2.5,
+        five_factor_score=4,
+        confluence_score=78,
+        reasoning="Bullish sweep & H1 FVG alignment with MACD momentum.",
+        status=SignalStatus.ACTIVE,
+        created_at=created,
+    )
+    repo.save_signal(sig_buy)
+
+    # Verify simplified readable Telegram format
+    msg = tg.format_signal_markdown(sig_buy)
+    assert "BUY EURUSD" in msg
+    assert "*Entry:*" in msg
+    assert "*Stop Loss:*" in msg
+    assert "• TP1:" in msg
+    assert "ICT Sweep + OB/FVG" in msg
+    assert "ict_sweep_ob_fvg" not in msg
+
+    # Price still between SL and TP -> no outcome yet
+    assert SignalEngine.check_sl_tp_hit(sig_buy.model_dump(), 1.0855) is None
+
+    # Pre-signal candle wick below SL must NOT false-trigger
+    old_candle = NormalizedCandle(
+        symbol="EURUSD",
+        timeframe=Timeframe.M15,
+        open_time="2026-12-03T09:45:00Z",
+        close_time="2026-12-03T10:00:00Z",
+        open=1.0820,
+        high=1.0840,
+        low=1.0790,
+        close=1.0835,
+        provider_timestamp="2026-12-03T09:45:00Z",
+        received_at="2026-12-03T10:00:00Z",
+    )
+    assert SignalEngine.check_sl_tp_hit(sig_buy.model_dump(), 1.0850, post_candles=[old_candle]) is None
+
+    # Live price hits TP1 -> marks TP_HIT and enqueues Telegram outcome once
+    outcomes = await orch._check_active_signals_for_symbol("EURUSD", 1.0880)
+    assert len(outcomes) == 1
+    assert outcomes[0]["new_status"] == SignalStatus.TP_HIT.value
+    assert outcomes[0]["hit_level"] == "TP1"
+
+    rows_after = repo.get_signals(limit=10, symbol="EURUSD")
+    assert rows_after[0]["status"] == SignalStatus.TP_HIT.value
+    assert rows_after[0]["hit_level"] == "TP1"
+    outbox = repo.get_telegram_outbox(limit=10)
+    assert len(outbox) == 1
+    assert outbox[0]["event_type"] == "TP_HIT"
+    assert "TP HIT — EURUSD (BUY)" in outbox[0]["body_markdown"]
+
+    # Idempotent: checking again must not duplicate alerts
+    assert await orch._check_active_signals_for_symbol("EURUSD", 1.0890) == []
+    assert len(repo.get_telegram_outbox(limit=10)) == 1
+
+    # Also test SL_HIT on an active SELL signal
+    sig_sell = Signal(
+        signal_id="sig-sl-1",
+        correlation_id="cid-sl-1",
+        symbol="XAUUSD",
+        action=Action.SELL,
+        direction=Direction.SELL,
+        setup_type=SetupType.TREND_PULLBACK,
+        timeframe="M15",
+        entry_price=3650.0,
+        stop_loss=3665.0,
+        take_profit=[3620.0, 3600.0],
+        invalidation_reason="M15 close above 3665",
+        planned_rr=2.0,
+        five_factor_score=4,
+        confluence_score=74,
+        reasoning="Bearish rejection at H4 resistance.",
+        status=SignalStatus.ACTIVE,
+        created_at=created,
+    )
+    repo.save_signal(sig_sell)
+    sl_outcomes = await orch._check_active_signals_for_symbol("XAUUSD", 3666.5)
+    assert len(sl_outcomes) == 1
+    assert sl_outcomes[0]["new_status"] == SignalStatus.SL_HIT.value
+    outbox2 = repo.get_telegram_outbox(limit=10)
+    assert len(outbox2) == 2
+    assert {m["event_type"] for m in outbox2} == {"TP_HIT", "SL_HIT"}
+    assert any("SL HIT — XAUUSD (SELL)" in m["body_markdown"] for m in outbox2)
+    db.close()
+
+
+@pytest.mark.asyncio
+async def test_symbol_selection_persistence_and_orchestrator_filtering() -> None:
+    from backend.models import MCPServerStatus, ThinkingEngineStatus
+
+    s = Settings(db_path=":memory:")
+    app = create_app(settings=s, start_loops=False)
+    orch: Orchestrator = app.state.orchestrator
+    db = app.state.db
+
+    # Mock external MCP/CLI probes before hitting /api/overview so unit test never spawns slow stdio servers
+    orch.tv_client.probe = AsyncMock(  # type: ignore[method-assign]
+        return_value=MCPServerStatus(name="tradingview", configured=True, connected=True, status="CONNECTED", tool_count=78)
+    )
+    orch.cd_client.probe = AsyncMock(  # type: ignore[method-assign]
+        return_value=MCPServerStatus(name="chrome-devtools", configured=True, connected=False, status="DISCONNECTED")
+    )
+    orch.tv_client.check_cdp = AsyncMock(return_value=(True, [], ""))  # type: ignore[method-assign]
+    orch.ai_worker.probe = AsyncMock(  # type: ignore[method-assign]
+        return_value=ThinkingEngineStatus(status="OPERATIONAL", operational=True, cli_available=True)
+    )
+    client = TestClient(app)
+
+    # Default selection includes all 8 allowlisted pairs
+    res_ov = client.get("/api/overview")
+    assert res_ov.status_code == 200
+    assert res_ov.json()["selected_symbols"] == s.allowed_symbols
+
+    # Select subset of pairs
+    res_sel = client.post("/api/symbols/selection", json={"symbols": ["EURUSD", "XAUUSD"]})
+    assert res_sel.status_code == 200
+    assert res_sel.json()["selected_symbols"] == ["EURUSD", "XAUUSD"]
+    assert client.get("/api/markets").json()["selected_symbols"] == ["EURUSD", "XAUUSD"]
+
+    # Reject non-allowlisted symbol
+    res_bad = client.post("/api/symbols/selection", json={"symbols": ["BTCUSD"]})
+    assert res_bad.status_code == 400
+
+    # Verify Orchestrator only fetches selected symbols
+    fetched: list[str] = []
+
+    async def fake_fetch_bundle(tv_symbol: str, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        fetched.append(tv_symbol)
+        raise RuntimeError("stop after recording call")
+
+    orch.tv_client.fetch_symbol_bundle = fake_fetch_bundle  # type: ignore[method-assign]
+    cycle_res = await orch.run_full_cycle(trigger_source="TEST", force=True)
+    assert cycle_res["symbols_scanned"] == 2
+    assert fetched == ["FX:EURUSD", "OANDA:XAUUSD"]
+
+    # Deselect all -> scans 0 pairs cleanly
+    res_none = client.post("/api/symbols/selection", json={"symbols": []})
+    assert res_none.status_code == 200
+    assert res_none.json()["selected_symbols"] == []
+    cycle_empty = await orch.run_full_cycle(trigger_source="TEST", force=True)
+    assert cycle_empty["symbols_scanned"] == 0
+    db.close()
+
+

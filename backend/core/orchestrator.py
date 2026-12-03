@@ -168,6 +168,11 @@ class Orchestrator:
                 self._sync_infra_nodes(health)
                 await self._broadcast("health_update", health.model_dump())
 
+                if health.tradingview_mcp.connected and not self._cycle_lock.locked():
+                    if self.repo.get_signals(limit=1, status=SignalStatus.ACTIVE.value):
+                        async with self._cycle_lock:
+                            await self._monitor_remaining_active_signals()
+
                 if self.telegram.configured:
                     await self.telegram.poll_commands(
                         {
@@ -305,6 +310,57 @@ class Orchestrator:
                     (time.perf_counter() - cd_t0) * 1000.0,
                 )
 
+            selected_symbols = self.repo.get_selected_symbols(self.settings.allowed_symbols)
+            if not selected_symbols:
+                await self._monitor_remaining_active_signals()
+                self.tracker.update_node("market_data", "IDLE", "0 pairs selected in Dashboard Pair Selector")
+                for nid in (
+                    "data_validation",
+                    "bot_01_scout",
+                    "bot_02_news",
+                    "bot_03_sentiment",
+                    "bot_04_charts",
+                    "confluence",
+                    "bot_06_decision",
+                    "bot_05_risk",
+                    "signal_validation",
+                    "telegram",
+                ):
+                    self.tracker.update_node(nid, "SKIPPED", "No analysis pairs selected")
+                self.tracker.update_node("dashboard", "SUCCESS", "0/8 pairs selected for analysis")
+                self.tracker.finish_cycle()
+                duration_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                self.repo.save_pipeline_run(
+                    cycle_id,
+                    trigger_source,
+                    "COMPLETED",
+                    0,
+                    0,
+                    0,
+                    0,
+                    duration_ms,
+                    [n.model_dump() for n in self.tracker.state.nodes],
+                    started_at,
+                    utc_iso(),
+                )
+                self.repo.add_system_event(
+                    "INFO",
+                    "Orchestrator",
+                    f"Cycle skipped ({trigger_source}): 0 analysis pairs selected.",
+                    correlation_id=cycle_id,
+                )
+                await self._broadcast("cycle_completed", {"cycle_id": cycle_id, "results": []})
+                return {
+                    "cycle_id": cycle_id,
+                    "status": "COMPLETED",
+                    "symbols_scanned": 0,
+                    "signals_generated": 0,
+                    "no_trade_count": 0,
+                    "rejected_count": 0,
+                    "duration_ms": duration_ms,
+                    "results": [],
+                }
+
             symbol_map = self.settings.provider_symbol_map
             tv_cfg = self.settings.runtime_cfg.get("tradingview_mcp", {})
             bars_by_tf = {
@@ -313,13 +369,15 @@ class Orchestrator:
                 "M15": int(tv_cfg.get("bars_m15", 100)),
             }
 
-            for symbol in self.settings.allowed_symbols:
+            scanned_set: set[str] = set()
+            for symbol in selected_symbols:
                 tv_sym = symbol_map.get(symbol)
                 if not tv_sym:
                     self.repo.add_system_event("ERROR", "Orchestrator", f"Missing provider symbol mapping for {symbol}")
                     continue
 
                 self.tracker.state.current_symbol = symbol
+                scanned_set.add(symbol)
                 sig = await self._scan_single_symbol(cycle_id, symbol, tv_sym, bars_by_tf, force=force)
                 symbols_scanned += 1
                 if sig is not None:
@@ -332,7 +390,13 @@ class Orchestrator:
                     results.append({"symbol": symbol, "action": sig.action.value, "status": sig.status.value, "score": sig.confluence_score})
                 await self._broadcast("pipeline_update", self.tracker.state.model_dump())
 
-            self.tracker.update_node("dashboard", "SUCCESS", f"Updated {symbols_scanned} instruments in SQLite & WS")
+            await self._monitor_remaining_active_signals(exclude_symbols=scanned_set)
+
+            self.tracker.update_node(
+                "dashboard",
+                "SUCCESS",
+                f"Updated {symbols_scanned}/{len(self.settings.allowed_symbols)} selected instruments",
+            )
             self.tracker.finish_cycle()
             duration_ms = round((time.perf_counter() - t0) * 1000.0, 1)
             self.repo.save_pipeline_run(
@@ -419,6 +483,15 @@ class Orchestrator:
             f"{symbol}: {overall_dq.value}" + (f" ({'; '.join(dq_reasons)})" if dq_reasons else ""),
             (time.perf_counter() - t_val) * 1000.0,
         )
+
+        # Monitor any open ACTIVE signal for this symbol before dedup early-exit
+        if quote.data_quality == DataQuality.OK and quote.last > 0:
+            await self._check_active_signals_for_symbol(
+                symbol,
+                quote.last,
+                post_candles=norm_map.get("M15", []),
+                corr_id=corr_id,
+            )
 
         # Deduplicate closed M15 candle on scheduled cycles
         m15_closed = [c for c in norm_map.get("M15", []) if c.is_closed]
@@ -582,17 +655,78 @@ class Orchestrator:
         await self._broadcast("signal_created", signal.model_dump())
         return signal
 
+    async def _check_active_signals_for_symbol(
+        self,
+        symbol: str,
+        current_price: float | None,
+        post_candles: list[NormalizedCandle] | None = None,
+        corr_id: str = "",
+    ) -> list[dict[str, Any]]:
+        """Transition any ACTIVE signal that reached SL or TP and dispatch Telegram alerts."""
+        active_rows = self.repo.get_signals(limit=100, status=SignalStatus.ACTIVE.value, symbol=symbol)
+        outcomes: list[dict[str, Any]] = []
+        for sig_data in active_rows:
+            hit = self.signal_engine.check_sl_tp_hit(sig_data, current_price, post_candles=post_candles)
+            if not hit:
+                continue
+            closed_at = utc_iso()
+            updated = self.repo.update_signal_outcome(
+                signal_id=sig_data["signal_id"],
+                new_status=hit["new_status"],
+                hit_price=hit["hit_price"],
+                hit_level=hit["hit_level"],
+                closed_at=closed_at,
+                outcome_reason=hit["reason"],
+            )
+            self.repo.add_system_event(
+                "INFO",
+                "SignalMonitor",
+                f"{symbol} {hit['new_status']}: {hit['reason']}",
+                correlation_id=corr_id or sig_data.get("correlation_id", ""),
+            )
+            await self.telegram.dispatch_signal_outcome(
+                sig_data,
+                hit["new_status"],
+                hit["hit_price"],
+                hit["hit_level"],
+                closed_at,
+            )
+            await self._broadcast("signal_updated", updated or sig_data)
+            outcomes.append({"signal_id": sig_data["signal_id"], **hit})
+        return outcomes
+
+    async def _monitor_remaining_active_signals(self, exclude_symbols: set[str] | None = None) -> None:
+        """Check open ACTIVE signals on symbols not scanned in the current pass."""
+        active_all = self.repo.get_signals(limit=100, status=SignalStatus.ACTIVE.value)
+        excluded = exclude_symbols or set()
+        pending_syms = sorted({str(s["symbol"]) for s in active_all if str(s.get("symbol", "")) not in excluded})
+        for sym in pending_syms:
+            tv_sym = self.settings.provider_symbol_map.get(sym)
+            if not tv_sym:
+                continue
+            try:
+                raw_q = await self.tv_client.fetch_quote(tv_sym)
+                quote = self.normalizer.normalize_quote(sym, tv_sym, raw_q)
+                if quote.data_quality == DataQuality.OK and quote.last > 0:
+                    await self._check_active_signals_for_symbol(sym, quote.last)
+            except Exception as exc:
+                self.repo.add_system_event("WARNING", "SignalMonitor", f"SL/TP monitor skipped {sym}: {exc}")
+
     async def _tg_status(self) -> str:
         h = self.health_service.get_latest()
         if not h:
             h = await self.health_service.run_probe()
+        selected = self.repo.get_selected_symbols(self.settings.allowed_symbols)
+        active_cnt = len(self.repo.get_signals(limit=50, status=SignalStatus.ACTIVE.value))
         return (
-            f"*DDA AGENT STATUS*\n"
-            f"Overall: `{h.overall_status}` | Mode: `{h.execution_mode}`\n"
-            f"TradingView MCP: `{h.tradingview_mcp.status}` | CDP: `{h.cdp_connected}`\n"
-            f"Chrome DevTools MCP: `{h.chrome_devtools_mcp.status}`\n"
-            f"Antigravity Engine: `{h.antigravity_cli.status}` (`{h.antigravity_cli.model}`)\n"
-            f"Kill Switch: `{self.repo.get_kill_switch()}` | Paused: `{self._paused}`"
+            f"📊 *DDA AGENT STATUS*\n\n"
+            f"*Health:* {h.overall_status} ({h.execution_mode})\n"
+            f"*TradingView MCP:* {h.tradingview_mcp.status} | *CDP:* {'OK' if h.cdp_connected else 'OFFLINE'}\n"
+            f"*Chrome DevTools:* {h.chrome_devtools_mcp.status}\n"
+            f"*AI Engine:* {h.antigravity_cli.status} ({h.antigravity_cli.model})\n"
+            f"*Active Pairs:* {len(selected)}/{len(self.settings.allowed_symbols)}\n"
+            f"*Open Active Signals:* {active_cnt}\n"
+            f"*Kill Switch:* {'ON' if self.repo.get_kill_switch() else 'OFF'} | *Paused:* {'YES' if self._paused else 'NO'}"
         )
 
     async def _tg_scan(self) -> str:

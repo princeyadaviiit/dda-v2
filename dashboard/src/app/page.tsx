@@ -98,6 +98,18 @@ export default function DashboardPage() {
     }
   };
 
+  const handleUpdateSelectedSymbols = async (symbols: string[]) => {
+    setBusyAction("pairs");
+    try {
+      await api.updateSelectedSymbols(symbols);
+      await loadOverview();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const activeSelection = data ? (data.selected_symbols ?? data.config.allowed_symbols) : [];
+
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <TopBar
@@ -144,6 +156,9 @@ export default function DashboardPage() {
             {activeTab === "overview" && (
               <OverviewTab
                 data={data}
+                selectedSymbols={activeSelection}
+                busyPairs={busyAction === "pairs"}
+                onUpdateSelectedSymbols={handleUpdateSelectedSymbols}
                 onSelectSymbol={(sym) => {
                   setSelectedSymbol(sym);
                   setActiveTab("markets");
@@ -154,6 +169,9 @@ export default function DashboardPage() {
               <MarketsTab
                 markets={data.markets}
                 allowedSymbols={data.config.allowed_symbols}
+                selectedSymbols={activeSelection}
+                busyPairs={busyAction === "pairs"}
+                onUpdateSelectedSymbols={handleUpdateSelectedSymbols}
                 initialSymbol={selectedSymbol}
               />
             )}

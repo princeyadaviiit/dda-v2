@@ -78,6 +78,8 @@ class SignalStatus(str, Enum):
     REJECTED = "REJECTED"
     FAILED = "FAILED"
     EXPIRED = "EXPIRED"
+    TP_HIT = "TP_HIT"
+    SL_HIT = "SL_HIT"
     TARGET_1_HIT = "TARGET_1_HIT"
     STOP_HIT = "STOP_HIT"
     INVALIDATED = "INVALIDATED"

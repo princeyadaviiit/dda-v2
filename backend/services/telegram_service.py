@@ -15,6 +15,14 @@ from backend.models import Signal, SignalStatus, utc_iso
 class TelegramService:
     """Real Telegram Bot API client with durable outbox; never fakes delivery when unconfigured."""
 
+    _SETUP_LABELS = {
+        "trend_pullback": "Trend Pullback",
+        "breakout_retest": "Breakout Retest",
+        "range_reversal": "Range Reversal",
+        "ict_sweep_ob_fvg": "ICT Sweep + OB/FVG",
+        "none": "None",
+    }
+
     def __init__(self, settings: Settings, repo: Repository):
         self.settings = settings
         self.repo = repo
@@ -26,36 +34,114 @@ class TelegramService:
         )
         self._last_sent_utc: str | None = None
 
+    @staticmethod
+    def _clean_md(text: str) -> str:
+        """Sanitize dynamic text so Telegram legacy Markdown parsing never breaks."""
+        cleaned = str(text or "")
+        for ch in ("*", "_", "`", "[", "]"):
+            cleaned = cleaned.replace(ch, " ")
+        return " ".join(cleaned.split())
+
+    @staticmethod
+    def _fmt_price(symbol: str, value: float | None) -> str:
+        if value is None:
+            return "N/A"
+        decimals = 3 if symbol in {"USDJPY", "XAUUSD"} else 5
+        return f"{float(value):.{decimals}f}"
+
+    @staticmethod
+    def _fmt_utc_short(ts: str | None) -> str:
+        if not ts:
+            return utc_iso().replace("T", " ").replace("Z", " UTC")
+        return ts.replace("T", " ").replace("Z", " UTC")
+
     def format_signal_markdown(self, signal: Signal) -> str:
-        header = (
-            f"*DDA AGENT — {signal.action.value} {signal.symbol}* ({signal.timeframe})\n"
-            f"_SIGNAL ONLY — BROKER EXECUTION DISABLED_\n"
-        )
+        sym = signal.symbol
         if signal.status == SignalStatus.ACTIVE and signal.direction:
-            tp_str = ", ".join(str(x) for x in signal.take_profit) or "N/A"
-            zone_str = (
-                f"{signal.entry_zone.low} - {signal.entry_zone.high}"
-                if signal.entry_zone
-                else str(signal.entry_price)
+            badge = "🟢" if signal.direction.value == "BUY" else "🔴"
+            setup_label = self._SETUP_LABELS.get(signal.setup_type.value, signal.setup_type.value)
+            entry_str = self._fmt_price(sym, signal.entry_price)
+            if signal.entry_zone:
+                low_s = self._fmt_price(sym, signal.entry_zone.low)
+                high_s = self._fmt_price(sym, signal.entry_zone.high)
+                if low_s != high_s:
+                    entry_str = f"{entry_str} ({low_s} - {high_s})"
+
+            sl_str = self._fmt_price(sym, signal.stop_loss)
+            tp_lines = "\n".join(
+                f"  • TP{idx}: {self._fmt_price(sym, tp)}"
+                for idx, tp in enumerate(signal.take_profit[:3], start=1)
             )
+            if not tp_lines:
+                tp_lines = "  • N/A"
+
+            rr_str = f"1:{signal.planned_rr}" if signal.planned_rr else "N/A"
+            why_raw = self._clean_md(signal.reasoning)
+            if len(why_raw) > 150:
+                why_clean = why_raw[:150].rsplit(" ", 1)[0].rstrip(",.;:") + "..."
+            else:
+                why_clean = why_raw
             return (
-                f"{header}"
-                f"Direction: `{signal.direction.value}` | Setup: `{signal.setup_type.value}`\n"
-                f"Entry Zone: `{zone_str}`\n"
-                f"Stop Loss: `{signal.stop_loss}`\n"
-                f"Take Profit: `{tp_str}` | Planned R:R: `{signal.planned_rr}`\n"
-                f"Scores: 5-Factor `{signal.five_factor_score}/5` | Confluence `{signal.confluence_score}/100`\n"
-                f"Invalidation: {signal.invalidation_reason}\n"
-                f"Reasoning: {signal.reasoning[:260]}\n"
-                f"Source: {signal.chart_source} | UTC: `{signal.chart_data_timestamp_utc}`"
+                f"{badge} *{signal.direction.value} {sym}* ({signal.timeframe})\n\n"
+                f"*Entry:* {entry_str}\n"
+                f"*Stop Loss:* {sl_str}\n"
+                f"*Take Profit:*\n{tp_lines}\n"
+                f"*Risk/Reward:* {rr_str} | *Score:* {signal.confluence_score}/100 ({signal.five_factor_score}/5)\n\n"
+                f"*Setup:* {self._clean_md(setup_label)}\n"
+                f"*Why:* {why_clean}\n\n"
+                f"_Signal-only alert • No auto-trade placed_"
             )
-        reasons = ", ".join(signal.rejection_reasons) or signal.status.value
+
+        reasons_clean = ", ".join(self._clean_md(r) for r in signal.rejection_reasons[:3]) or self._clean_md(
+            signal.status.value
+        )
         return (
-            f"{header}"
-            f"Status: `{signal.status.value}` ({reasons})\n"
-            f"Confluence: `{signal.confluence_score}/100` | 5-Factor: `{signal.five_factor_score}/5`\n"
-            f"Note: {signal.reasoning[:220]}\n"
-            f"UTC: `{signal.chart_data_timestamp_utc}`"
+            f"⚠️ *SIGNAL BLOCKED — {sym}* ({signal.timeframe})\n\n"
+            f"*Reason:* {reasons_clean}\n"
+            f"*Score:* {signal.confluence_score}/100 ({signal.five_factor_score}/5)\n"
+            f"*Time:* {self._fmt_utc_short(signal.chart_data_timestamp_utc)}"
+        )
+
+    def format_outcome_markdown(
+        self,
+        signal_data: dict[str, Any],
+        outcome_status: str,
+        hit_price: float,
+        hit_level: str,
+        closed_at: str,
+    ) -> str:
+        sym = str(signal_data.get("symbol", ""))
+        direction = str(signal_data.get("direction") or signal_data.get("action") or "")
+        entry_val = signal_data.get("entry_price")
+        sl_val = signal_data.get("stop_loss")
+        rr_val = signal_data.get("planned_rr")
+        entry_str = self._fmt_price(sym, float(entry_val)) if entry_val is not None else "N/A"
+        hit_str = self._fmt_price(sym, hit_price)
+        time_str = self._fmt_utc_short(closed_at)
+
+        if outcome_status in {SignalStatus.TP_HIT.value, SignalStatus.TARGET_1_HIT.value}:
+            tps = signal_data.get("take_profit") or []
+            target_price = tps[0] if tps else hit_price
+            if hit_level.startswith("TP") and hit_level[2:].isdigit():
+                idx = int(hit_level[2:]) - 1
+                if 0 <= idx < len(tps):
+                    target_price = tps[idx]
+            rr_line = f"\n*Planned R:R:* 1:{rr_val}" if rr_val else ""
+            return (
+                f"🎯 *TP HIT — {sym} ({direction})*\n\n"
+                f"*Target Reached:* {self._clean_md(hit_level)} @ {self._fmt_price(sym, float(target_price))}\n"
+                f"*Entry:* {entry_str}\n"
+                f"*Market Price:* {hit_str}{rr_line}\n"
+                f"*Closed:* {time_str}"
+            )
+
+        sl_str = self._fmt_price(sym, float(sl_val)) if sl_val is not None else hit_str
+        return (
+            f"🛑 *SL HIT — {sym} ({direction})*\n\n"
+            f"*Stop Loss:* {sl_str}\n"
+            f"*Entry:* {entry_str}\n"
+            f"*Market Price:* {hit_str}\n"
+            f"*Closed:* {time_str}"
         )
 
     async def send_message(self, event_type: str, symbol: str, markdown_body: str) -> dict[str, Any]:
@@ -101,6 +187,19 @@ class TelegramService:
         body = self.format_signal_markdown(signal)
         event_type = "SIGNAL_ACTIVE" if signal.status == SignalStatus.ACTIVE else "SIGNAL_REJECTED"
         return await self.send_message(event_type, signal.symbol, body)
+
+    async def dispatch_signal_outcome(
+        self,
+        signal_data: dict[str, Any],
+        outcome_status: str,
+        hit_price: float,
+        hit_level: str,
+        closed_at: str,
+    ) -> dict[str, Any]:
+        """Dispatch clean SL_HIT or TP_HIT alert for a previously ACTIVE signal."""
+        symbol = str(signal_data.get("symbol", ""))
+        body = self.format_outcome_markdown(signal_data, outcome_status, hit_price, hit_level, closed_at)
+        return await self.send_message(outcome_status, symbol, body)
 
     async def poll_commands(
         self,

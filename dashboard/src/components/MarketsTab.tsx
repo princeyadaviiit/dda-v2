@@ -4,16 +4,24 @@ import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { MarketSnapshot } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
+import { PairSelectorBar } from "./PairSelectorBar";
 
 export function MarketsTab({
   markets,
   allowedSymbols,
+  selectedSymbols,
+  busyPairs,
+  onUpdateSelectedSymbols,
   initialSymbol,
 }: {
   markets: MarketSnapshot[];
   allowedSymbols: string[];
+  selectedSymbols: string[];
+  busyPairs?: boolean;
+  onUpdateSelectedSymbols: (symbols: string[]) => void;
   initialSymbol?: string;
 }) {
+  const selectedSet = new Set(selectedSymbols);
   const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol || allowedSymbols[0] || "EURUSD");
   const [timeframe, setTimeframe] = useState<"H4" | "H1" | "M15">("M15");
   const [bars, setBars] = useState<Array<Record<string, unknown>>>([]);
@@ -46,6 +54,13 @@ export function MarketsTab({
 
   return (
     <div className="space-y-4">
+      <PairSelectorBar
+        allowedSymbols={allowedSymbols}
+        selectedSymbols={selectedSymbols}
+        busy={busyPairs}
+        onUpdate={onUpdateSelectedSymbols}
+      />
+
       <div className="rounded border border-slate-200 bg-white p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
           <h2 className="text-sm font-semibold text-slate-900">
@@ -60,6 +75,7 @@ export function MarketsTab({
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-600">
+                <th className="px-2 py-1.5">Analyze</th>
                 <th className="px-2 py-1.5">Instrument</th>
                 <th className="px-2 py-1.5">TV Feed</th>
                 <th className="px-2 py-1.5">Last</th>
@@ -76,12 +92,30 @@ export function MarketsTab({
               {allowedSymbols.map((sym) => {
                 const m = markets.find((x) => x.symbol === sym);
                 const selected = sym === selectedSymbol;
+                const isAnalyzed = selectedSet.has(sym);
                 return (
                   <tr
                     key={sym}
                     onClick={() => setSelectedSymbol(sym)}
-                    className={`cursor-pointer ${selected ? "bg-slate-100" : "hover:bg-slate-50"}`}
+                    className={`cursor-pointer ${selected ? "bg-slate-100" : "hover:bg-slate-50"} ${
+                      isAnalyzed ? "" : "opacity-55"
+                    }`}
                   >
+                    <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={isAnalyzed}
+                        disabled={busyPairs}
+                        aria-label={`Analyze ${sym}`}
+                        onChange={() => {
+                          const next = isAnalyzed
+                            ? selectedSymbols.filter((s) => s !== sym)
+                            : allowedSymbols.filter((s) => s === sym || selectedSet.has(s));
+                          onUpdateSelectedSymbols(next);
+                        }}
+                        className="h-3.5 w-3.5 cursor-pointer accent-slate-900"
+                      />
+                    </td>
                     <td className="px-2 py-1.5 font-semibold text-slate-900">{sym}</td>
                     <td className="px-2 py-1.5 text-slate-500">{m?.chart_symbol || "—"}</td>
                     <td className="px-2 py-1.5 tabular-nums text-slate-900">

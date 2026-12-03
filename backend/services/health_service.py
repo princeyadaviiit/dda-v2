@@ -39,6 +39,7 @@ class HealthService:
         cdp_ok, _, _ = await self.tv_client.check_cdp()
 
         snapshots = self.repo.get_market_snapshots()
+        selected = self.repo.get_selected_symbols(self.settings.allowed_symbols)
         freshest_ts = max((s["updated_at"] for s in snapshots), default=None)
         max_age = max((float(s.get("data_age_seconds", 0.0)) for s in snapshots), default=None)
 
@@ -59,9 +60,14 @@ class HealthService:
             chrome_devtools_mcp=cd_status,
             antigravity_cli=agy_status,
             telegram=self.telegram.get_status(),
-            database={"path": self.settings.db_path.name, "mode": "SQLite WAL", "status": "OK"},
+            database={
+                "path": self.settings.db_path.name if hasattr(self.settings.db_path, "name") else str(self.settings.db_path),
+                "mode": "SQLite WAL",
+                "status": "OK",
+            },
             data_freshness={
                 "tracked_symbols": len(snapshots),
+                "selected_symbols": len(selected),
                 "expected_symbols": len(self.settings.allowed_symbols),
                 "last_update_utc": freshest_ts,
                 "max_data_age_seconds": max_age,

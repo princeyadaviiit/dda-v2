@@ -4,16 +4,27 @@ import React from "react";
 import type { OverviewResponse } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 import { OrchestrationFlowchart } from "./OrchestrationFlowchart";
+import { PairSelectorBar } from "./PairSelectorBar";
 
 export function OverviewTab({
   data,
+  selectedSymbols,
+  busyPairs,
+  onUpdateSelectedSymbols,
   onSelectSymbol,
 }: {
   data: OverviewResponse;
+  selectedSymbols: string[];
+  busyPairs?: boolean;
+  onUpdateSelectedSymbols: (symbols: string[]) => void;
   onSelectSymbol: (sym: string) => void;
 }) {
   const { health, markets, signals, events, pipeline, config } = data;
+  const selectedSet = new Set(selectedSymbols);
   const activeSignals = signals.filter((s) => s.status === "ACTIVE").length;
+  const hitSignals = signals.filter((s) =>
+    ["TP_HIT", "SL_HIT", "TARGET_1_HIT", "STOP_HIT"].includes(s.status)
+  ).length;
   const rejectedSignals = signals.filter((s) => s.status === "REJECTED").length;
 
   return (
@@ -59,8 +70,8 @@ export function OverviewTab({
             {activeSignals} Active / {signals.length} Total Evaluations
           </div>
           <div className="mt-1 font-mono text-[11px] text-slate-500">
-            Rejected/Vetoed: {rejectedSignals} • No Trade:{" "}
-            {signals.length - activeSignals - rejectedSignals}
+            TP/SL Hits: {hitSignals} • Rejected: {rejectedSignals} • No Trade:{" "}
+            {signals.length - activeSignals - hitSignals - rejectedSignals}
           </div>
         </div>
 
@@ -70,7 +81,7 @@ export function OverviewTab({
             <StatusBadge label={health.telegram.status} />
           </div>
           <div className="mt-2 font-mono text-sm font-semibold text-slate-900">
-            {health.data_freshness.tracked_symbols}/{health.data_freshness.expected_symbols} Pairs Loaded
+            {selectedSymbols.length}/{config.allowed_symbols.length} Pairs Selected ({health.data_freshness.tracked_symbols} Cached)
           </div>
           <div className="mt-1 font-mono text-[11px] text-slate-500">
             Updated: {health.data_freshness.last_update_utc || "No scans completed yet"}
@@ -81,6 +92,14 @@ export function OverviewTab({
       {/* Live Orchestration Flowchart */}
       <OrchestrationFlowchart pipeline={pipeline} />
 
+      {/* Selectable Analysis Pairs Control */}
+      <PairSelectorBar
+        allowedSymbols={config.allowed_symbols}
+        selectedSymbols={selectedSymbols}
+        busy={busyPairs}
+        onUpdate={onUpdateSelectedSymbols}
+      />
+
       {/* 8-Instrument Market Table + Latest Signals */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="rounded border border-slate-200 bg-white p-4 lg:col-span-7">
@@ -89,13 +108,14 @@ export function OverviewTab({
               Configured Instruments (4H / 1H / 15M)
             </h2>
             <span className="font-mono text-[11px] text-slate-500">
-              {config.allowed_symbols.length} Allowlisted
+              {selectedSymbols.length}/{config.allowed_symbols.length} Selected for Scan
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-600">
+                  <th className="px-2 py-1.5">Analyze</th>
                   <th className="px-2 py-1.5">Symbol</th>
                   <th className="px-2 py-1.5">Last Price</th>
                   <th className="px-2 py-1.5">H4</th>
@@ -109,12 +129,28 @@ export function OverviewTab({
               <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
                 {config.allowed_symbols.map((sym) => {
                   const snap = markets.find((m) => m.symbol === sym);
+                  const isSelected = selectedSet.has(sym);
                   return (
                     <tr
                       key={sym}
                       onClick={() => onSelectSymbol(sym)}
-                      className="cursor-pointer hover:bg-slate-50"
+                      className={`cursor-pointer hover:bg-slate-50 ${isSelected ? "" : "opacity-55"}`}
                     >
+                      <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={busyPairs}
+                          aria-label={`Select ${sym} for analysis`}
+                          onChange={() => {
+                            const next = isSelected
+                              ? selectedSymbols.filter((s) => s !== sym)
+                              : config.allowed_symbols.filter((s) => s === sym || selectedSet.has(s));
+                            onUpdateSelectedSymbols(next);
+                          }}
+                          className="h-3.5 w-3.5 cursor-pointer accent-slate-900"
+                        />
+                      </td>
                       <td className="px-2 py-1.5 font-semibold text-slate-900">
                         {sym}
                         <span className="ml-1 text-[10px] font-normal text-slate-400">

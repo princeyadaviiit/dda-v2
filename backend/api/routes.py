@@ -15,6 +15,10 @@ class ToggleRequest(BaseModel):
     enabled: bool
 
 
+class SymbolSelectionRequest(BaseModel):
+    symbols: list[str]
+
+
 def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> APIRouter:
     router = APIRouter(prefix="/api")
 
@@ -39,12 +43,14 @@ def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> 
         snapshots = orchestrator.repo.get_market_snapshots()
         signals = orchestrator.repo.get_signals(limit=25)
         events = orchestrator.repo.get_system_events(limit=30)
+        selected_symbols = orchestrator.repo.get_selected_symbols(orchestrator.settings.allowed_symbols)
         return {
             "timestamp_utc": utc_iso(),
             "execution_mode": "SIGNAL_ONLY",
             "broker_execution_enabled": False,
             "kill_switch_active": orchestrator.repo.get_kill_switch(),
             "paused": orchestrator.is_paused(),
+            "selected_symbols": selected_symbols,
             "health": health.model_dump(),
             "pipeline": orchestrator.tracker.state.model_dump(),
             "markets": snapshots,
@@ -55,8 +61,10 @@ def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> 
 
     @router.get("/markets")
     async def get_markets() -> dict[str, Any]:
+        selected_symbols = orchestrator.repo.get_selected_symbols(orchestrator.settings.allowed_symbols)
         return {
             "allowed_symbols": orchestrator.settings.allowed_symbols,
+            "selected_symbols": selected_symbols,
             "provider_symbol_map": orchestrator.settings.provider_symbol_map,
             "snapshots": orchestrator.repo.get_market_snapshots(),
             "timestamp_utc": utc_iso(),
@@ -126,7 +134,26 @@ def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> 
 
     @router.get("/config")
     async def get_config() -> dict[str, Any]:
-        return orchestrator.settings.safe_public_config()
+        cfg = dict(orchestrator.settings.safe_public_config())
+        cfg["selected_symbols"] = orchestrator.repo.get_selected_symbols(orchestrator.settings.allowed_symbols)
+        return cfg
+
+    @router.post("/symbols/selection")
+    async def update_symbol_selection(body: SymbolSelectionRequest) -> dict[str, Any]:
+        allowed = orchestrator.settings.allowed_symbols
+        unknown = [s for s in body.symbols if s.upper() not in set(allowed)]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Symbols not in allowlist: {', '.join(unknown)}")
+        selected = orchestrator.repo.set_selected_symbols(body.symbols, allowed)
+        orchestrator.repo.add_system_event(
+            "INFO",
+            "Dashboard",
+            f"Analysis pair selection updated ({len(selected)}/{len(allowed)}): {', '.join(selected) if selected else 'NONE'}",
+        )
+        await ws_manager.broadcast(
+            {"type": "selection_updated", "timestamp": utc_iso(), "payload": {"selected_symbols": selected}}
+        )
+        return {"selected_symbols": selected, "allowed_symbols": allowed, "timestamp_utc": utc_iso()}
 
     @router.post("/scan")
     async def trigger_scan(blocking: bool = Query(False)) -> dict[str, Any]:

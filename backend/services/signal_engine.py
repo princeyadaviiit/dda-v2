@@ -248,3 +248,82 @@ class SignalEngine:
                 "decision": {"action": decision.action.value, "model": decision.model_id, "confidence": decision.confidence},
             },
         )
+
+    @staticmethod
+    def check_sl_tp_hit(
+        signal_data: dict[str, Any],
+        current_price: float | None,
+        post_candles: list[Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """
+        Evaluate whether an ACTIVE signal has hit Stop Loss or Take Profit.
+        Checks live price and strictly post-signal candles; evaluates SL first defensively.
+        """
+        if str(signal_data.get("status", "")) != SignalStatus.ACTIVE.value:
+            return None
+
+        direction = str(signal_data.get("direction") or "")
+        sl = signal_data.get("stop_loss")
+        tps = [float(x) for x in (signal_data.get("take_profit") or []) if x is not None]
+        if direction not in {"BUY", "SELL"} or sl is None or not tps:
+            return None
+
+        sl_val = float(sl)
+        created_at = str(signal_data.get("created_at") or "")
+        highs: list[float] = []
+        lows: list[float] = []
+
+        if current_price is not None and current_price > 0:
+            highs.append(float(current_price))
+            lows.append(float(current_price))
+
+        for bar in post_candles or []:
+            open_time = str(getattr(bar, "open_time", "") or (bar.get("open_time", "") if isinstance(bar, dict) else ""))
+            if created_at and open_time and open_time < created_at:
+                continue
+            hi = getattr(bar, "high", None) if not isinstance(bar, dict) else bar.get("high")
+            lo = getattr(bar, "low", None) if not isinstance(bar, dict) else bar.get("low")
+            if hi is not None:
+                highs.append(float(hi))
+            if lo is not None:
+                lows.append(float(lo))
+
+        if not highs or not lows:
+            return None
+
+        max_high = max(highs)
+        min_low = min(lows)
+
+        if direction == "BUY":
+            if min_low <= sl_val:
+                return {
+                    "new_status": SignalStatus.SL_HIT.value,
+                    "hit_level": "SL",
+                    "hit_price": min_low,
+                    "reason": f"BUY stop loss {sl_val} hit (observed {min_low})",
+                }
+            for idx in range(len(tps) - 1, -1, -1):
+                if max_high >= tps[idx]:
+                    return {
+                        "new_status": SignalStatus.TP_HIT.value,
+                        "hit_level": f"TP{idx + 1}",
+                        "hit_price": max_high,
+                        "reason": f"BUY TP{idx + 1} ({tps[idx]}) hit (observed {max_high})",
+                    }
+        else:  # SELL
+            if max_high >= sl_val:
+                return {
+                    "new_status": SignalStatus.SL_HIT.value,
+                    "hit_level": "SL",
+                    "hit_price": max_high,
+                    "reason": f"SELL stop loss {sl_val} hit (observed {max_high})",
+                }
+            for idx in range(len(tps) - 1, -1, -1):
+                if min_low <= tps[idx]:
+                    return {
+                        "new_status": SignalStatus.TP_HIT.value,
+                        "hit_level": f"TP{idx + 1}",
+                        "hit_price": min_low,
+                        "reason": f"SELL TP{idx + 1} ({tps[idx]}) hit (observed {min_low})",
+                    }
+        return None

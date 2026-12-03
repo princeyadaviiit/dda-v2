@@ -44,7 +44,8 @@ export function TopBar({
               )}
             </div>
             <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-              8 Instruments (FX + XAUUSD) • 4H / 1H / 15M • Last Sync:{" "}
+              {data?.selected_symbols?.length ?? data?.config.allowed_symbols.length ?? 8}/
+              {data?.config.allowed_symbols.length ?? 8} Pairs Selected (4H / 1H / 15M) • Last Sync:{" "}
               {data?.timestamp_utc || "—"} • Stream: {wsConnected ? "WS LIVE" : "POLLING"}
             </p>
           </div>

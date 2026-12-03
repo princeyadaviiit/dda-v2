@@ -125,17 +125,20 @@ Six top-level navigation tab buttons switch views without reloading the page:
 | **`MCP & Antigravity Engine`** | Diagnostic cards for TradingView MCP (discovered tool sample + CDP state), Chrome DevTools MCP (tool count + open browser pages), Antigravity CLI Thinking Engine (`agy` version, model, registered MCPs, latency), and `BOT 06` AI reasoning invocation log. |
 | **`Telegram & System Logs`** | Telegram configuration status, sent/queued/failed counters, durable Telegram outbox preview table, and level-filterable System Logs & Errors viewer. |
 
-### C. Controls Inside **`Overview`** ([OverviewTab.tsx](dashboard/src/components/OverviewTab.tsx) & [OrchestrationFlowchart.tsx](dashboard/src/components/OrchestrationFlowchart.tsx))
+### C. Controls Inside **`Overview`** ([OverviewTab.tsx](dashboard/src/components/OverviewTab.tsx), [PairSelectorBar.tsx](dashboard/src/components/PairSelectorBar.tsx) & [OrchestrationFlowchart.tsx](dashboard/src/components/OrchestrationFlowchart.tsx))
 
 | Interactive Element | What It Does |
 |---|---|
+| **`Select All` / `Deselect All` buttons & 8 Pair Toggle Pills** (`EURUSD`..`XAUUSD`) | Persists your chosen analysis pairs via `POST /api/symbols/selection`. Only checked pairs are scanned during analysis cycles (unchecked pairs remain safely excluded while any previously `ACTIVE` signals on them still continue SL/TP hit monitoring). |
+| **Table `Analyze` Checkboxes** | Inline checkbox on each row of the Configured Instruments table lets you include/exclude individual pairs directly without leaving the table view. |
 | **15 Orchestration Node Buttons** across 6 columns (`TradingView MCP`, `Chrome DevTools MCP`, `Antigravity Thinking Engine`, `Market Data Fetch`, `Data Validation`, `BOT 01 Scout`, `BOT 02 News`, `BOT 03 Sentiment`, `BOT 04 Charts`, `Confluence Scoring`, `BOT 06 AI Decision`, `BOT 05 Risk Gate`, `Signal Validation`, `Telegram Dispatch`, `Dashboard Update`) | Each box in the **Live Orchestration Dependency Flowchart** is an interactive `<button>`. Clicking a node highlights it and toggles the **Node Detail** panel below the chart showing its `id`, `Stage`, `Status`, `Latency (ms)`, `Last Run UTC`, dependency chain (`depends_on`), and execution `Detail` message. Clicking the same node again closes the panel. |
-| **Configured Instruments Table Rows** (`EURUSD`..`XAUUSD`) | Each instrument row is clickable: clicking a symbol sets it as the active symbol and automatically navigates you to the **`Markets & ICT Analysis`** tab focused on that pair. |
+| **Configured Instruments Table Rows** (`EURUSD`..`XAUUSD`) | Clicking anywhere on a symbol row sets it as the active symbol and automatically navigates you to the **`Markets & ICT Analysis`** tab focused on that pair. |
 
-### D. Controls Inside **`Markets & ICT Analysis`** ([MarketsTab.tsx](dashboard/src/components/MarketsTab.tsx))
+### D. Controls Inside **`Markets & ICT Analysis`** ([MarketsTab.tsx](dashboard/src/components/MarketsTab.tsx) & [PairSelectorBar.tsx](dashboard/src/components/PairSelectorBar.tsx))
 
 | Interactive Element | What It Does |
 |---|---|
+| **`Select All` / `Deselect All` buttons, Pair Pills & `Analyze` Checkboxes** | Same persistent `POST /api/symbols/selection` control synchronized across the dashboard so you can manage active pairs right inside Markets Analysis too. |
 | **Market Matrix Instrument Rows** (`EURUSD`, `GBPUSD`, `USDJPY`, `USDCHF`, `AUDUSD`, `USDCAD`, `NZDUSD`, `XAUUSD`) | Clicking any row highlights it and updates both lower panels: **ICT Structure Breakdown** (`BOS`, `CHoCH`, `Liquidity Sweeps`, `OTE Zone 0.618–0.786`, `FVG`/`OB` counts, `Setup Candidate`) and **Normalized OHLC Bars**. |
 | **`H4` button** | Fetches and displays the latest 40 normalized **4-Hour** candles for the selected symbol from `GET /api/markets/{symbol}/ohlcv?timeframe=H4&limit=40` (latest 20 rendered in the scrollable table). |
 | **`H1` button** | Fetches and displays normalized **1-Hour** candles (`timeframe=H1`). |
@@ -152,11 +155,13 @@ Six top-level navigation tab buttons switch views without reloading the page:
 | Button / Clickable Element | What It Does |
 |---|---|
 | **`ACTIVATE EMERGENCY KILL SWITCH`** / **`KILL SWITCH ON — CLICK TO RESET`** button | Synchronized with the header Kill Switch (`POST /api/kill-switch`). Immediately engages or clears the risk gate emergency stop. |
-| **`ALL`** filter button | Shows all recorded signal evaluations (`ACTIVE`, `NO_TRADE`, `REJECTED`). |
-| **`ACTIVE`** filter button | Filters the audit table to validated `BUY` / `SELL` signals only. |
+| **`ALL`** filter button | Shows all recorded signal evaluations (`ACTIVE`, `TP_HIT`, `SL_HIT`, `NO_TRADE`, `REJECTED`). |
+| **`ACTIVE`** filter button | Filters the audit table to currently open validated `BUY` / `SELL` signals being monitored for SL/TP hits. |
+| **`TP_HIT`** filter button | Filters to previously `ACTIVE` signals whose Take Profit target was reached. |
+| **`SL_HIT`** filter button | Filters to previously `ACTIVE` signals whose Stop Loss level was triggered. |
 | **`NO_TRADE`** filter button | Filters to valid market scans where no qualified setup met entry thresholds. |
 | **`REJECTED`** filter button | Filters to candidate setups blocked by Risk Gate, Confluence minimums, Stale Data, or Kill Switch. |
-| **Clickable Signal Audit Table Rows** | Clicking any row opens the **Audit Record** panel beneath the table displaying `Setup`, `Source`, `Data Timestamp UTC`, `Invalidation`, `Rejections`, full `5-Factor Notes` list, and complete `Reasoning`. |
+| **Clickable Signal Audit Table Rows** | Clicking any row opens the **Audit Record** panel beneath the table displaying `Setup`, `Source`, `Data Timestamp UTC`, `Invalidation`, `Rejections`, SL/TP hit `Outcome` details (if closed), full `5-Factor Notes` list, and complete `Reasoning`. |
 | **`Close`** button *(inside Audit Record panel)* | Dismisses the expanded Audit Record panel. |
 
 ### G. Controls Inside **`MCP & Antigravity Engine`** ([InfraAndDiagnosticsTab.tsx](dashboard/src/components/InfraAndDiagnosticsTab.tsx))
@@ -182,8 +187,9 @@ Interactive OpenAPI documentation is available at [http://127.0.0.1:8000/docs](h
 |---|---|
 | `GET /api/health` | Full `SystemHealth` snapshot (CDP, TradingView MCP, Chrome DevTools MCP, Antigravity CLI, Telegram, SQLite WAL, Data Freshness). |
 | `POST /api/health/probe` | Forces an immediate live probe across TradingView MCP, Chrome DevTools MCP, and Antigravity CLI. |
-| `GET /api/overview` | Combined payload powering the dashboard (`health`, `pipeline`, `markets`, `signals`, `events`, `config`). |
-| `GET /api/markets` | Allowlisted symbols, TradingView mapping, and latest market snapshots. |
+| `GET /api/overview` | Combined payload powering the dashboard (`selected_symbols`, `health`, `pipeline`, `markets`, `signals`, `events`, `config`). |
+| `GET /api/markets` | Allowlisted symbols, `selected_symbols`, TradingView mapping, and latest market snapshots. |
+| `POST /api/symbols/selection` | Body `{"symbols": [...]}` — persists selected pairs for analysis (`[]` deselects all; only allowlisted symbols accepted). |
 | `GET /api/markets/{symbol}/ohlcv` | Normalized OHLCV candles (`timeframe` in `H4`/`H1`/`M15`/`M5`, `limit` `5..300`). |
 | `GET /api/signals` | Signal & rejection audit history filterable by `status`, `symbol`, and `limit`. |
 | `GET /api/agents` | Latest run per agent (`BOT_01_SCOUT`..`BOT_06_DECISION`) plus recent agent execution history. |
@@ -203,7 +209,10 @@ Interactive OpenAPI documentation is available at [http://127.0.0.1:8000/docs](h
 ## 7. Telegram Bot Capabilities & Commands
 
 When `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `TELEGRAM_ALLOWED_USER_IDS` are set in `.env`:
-- **Signal Dispatch:** Automatically formats and sends Markdown alerts for validated `ACTIVE` signals (`Entry Zone`, `Stop Loss`, `Take Profit`, `Planned R:R`, `5-Factor`, `Confluence`, `Invalidation`, `Reasoning`) and explicit `REJECTED` vetoes (routine `NO_TRADE` results are logged to DB without spamming Telegram), with durable SQLite outbox tracking and 3-attempt exponential retry (`2s`, `4s`, `8s`).
+- **Clean Signal & Outcome Dispatch:**
+  - **New `ACTIVE` Signal:** Sends a clean, easy-to-read alert showing direction (`🟢 BUY` / `🔴 SELL`), `Entry` & zone, `Stop Loss`, bulleted `Take Profit` (`TP1`, `TP2`, `TP3`), `Risk/Reward`, `Score`, human-readable `Setup`, and short 1-line `Why` thesis.
+  - **Active Signal SL / TP Hit Monitor:** Continuously monitors open `ACTIVE` signals against live market prices (on every scan cycle and every ~30s between cycles when `ACTIVE` signals exist). As soon as an active signal hits Take Profit (`🎯 TP HIT`) or Stop Loss (`🛑 SL HIT`), it transitions the signal status to `TP_HIT` or `SL_HIT` in SQLite and sends a single idempotent Telegram notification with hit level, entry, market price, and UTC timestamp.
+  - **Blocked Candidates (`REJECTED`):** Sends a brief summary showing the block reason and score (routine `NO_TRADE` results stay in DB without spamming Telegram). Uses durable SQLite outbox tracking with 3-attempt exponential retry (`2s`, `4s`, `8s`).
 - **Authorized Operator Commands** (only numeric user IDs listed in `TELEGRAM_ALLOWED_USER_IDS` are accepted; unauthorized senders are logged as `WARNING` and ignored):
   - `/status` — Reports overall health, execution mode, MCP/Thinking Engine state, and tracked pairs.
   - `/scan` — Triggers an immediate analysis cycle across all 8 instruments.

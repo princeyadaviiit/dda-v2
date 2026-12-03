@@ -15,7 +15,7 @@ export function SignalsAndRiskTab({
   killSwitchActive: boolean;
   onToggleKillSwitch: () => void;
 }) {
-  const [filter, setFilter] = useState<"ALL" | "ACTIVE" | "NO_TRADE" | "REJECTED">("ALL");
+  const [filter, setFilter] = useState<"ALL" | "ACTIVE" | "TP_HIT" | "SL_HIT" | "NO_TRADE" | "REJECTED">("ALL");
   const [selected, setSelected] = useState<SignalRecord | null>(null);
 
   const filtered = signals.filter((s) => (filter === "ALL" ? true : s.status === filter));
@@ -57,8 +57,8 @@ export function SignalsAndRiskTab({
           <h3 className="text-sm font-semibold text-slate-900">
             Signal History, Risk Rejections & NO TRADE Audit
           </h3>
-          <div className="flex gap-1">
-            {(["ALL", "ACTIVE", "NO_TRADE", "REJECTED"] as const).map((tab) => (
+          <div className="flex flex-wrap gap-1">
+            {(["ALL", "ACTIVE", "TP_HIT", "SL_HIT", "NO_TRADE", "REJECTED"] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -121,7 +121,9 @@ export function SignalsAndRiskTab({
                       {s.confluence_score}/100 ({s.five_factor_score}/5)
                     </td>
                     <td className="max-w-[320px] truncate px-2 py-1.5 text-slate-600">
-                      {s.rejection_reasons.length > 0
+                      {s.hit_level
+                        ? `[${s.hit_level} @ ${s.hit_price ?? "—"}] ${s.outcome_reason || s.reasoning}`
+                        : s.rejection_reasons.length > 0
                         ? `[${s.rejection_reasons.join(", ")}] ${s.reasoning}`
                         : s.reasoning}
                     </td>
@@ -154,6 +156,11 @@ export function SignalsAndRiskTab({
               <div>Data Timestamp UTC: {selected.chart_data_timestamp_utc}</div>
               <div>Invalidation: {selected.invalidation_reason}</div>
               <div>Rejections: {selected.rejection_reasons.join(", ") || "None"}</div>
+              {selected.hit_level && (
+                <div>
+                  Outcome: {selected.status} ({selected.hit_level} @ {selected.hit_price ?? "—"}, closed {selected.closed_at || "—"})
+                </div>
+              )}
             </div>
             <div>
               <div>5-Factor Notes:</div>

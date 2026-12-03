@@ -59,4 +59,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ enabled }),
     }),
+  updateSelectedSymbols: (symbols: string[]) =>
+    fetchJson<{ selected_symbols: string[]; allowed_symbols: string[] }>("/api/symbols/selection", {
+      method: "POST",
+      body: JSON.stringify({ symbols }),
+    }),
 };

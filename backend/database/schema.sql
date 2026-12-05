@@ -154,3 +154,43 @@ CREATE TABLE IF NOT EXISTS system_state (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Trade Learning System: stores lessons from past SL/TP outcomes
+CREATE TABLE IF NOT EXISTS trade_lessons (
+    lesson_id TEXT PRIMARY KEY,
+    signal_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    setup_type TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    entry_conditions_json TEXT NOT NULL,
+    decision_rationale TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    outcome_price REAL NOT NULL,
+    outcome_timestamp TEXT NOT NULL,
+    lesson_learned TEXT NOT NULL,
+    lesson_category TEXT NOT NULL DEFAULT 'structure',
+    importance_score REAL NOT NULL DEFAULT 1.0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_trade_lessons_symbol
+    ON trade_lessons(symbol, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_trade_lessons_category
+    ON trade_lessons(lesson_category, created_at DESC);
+
+-- Volume Profile data cache
+CREATE TABLE IF NOT EXISTS volume_profile_cache (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol TEXT NOT NULL,
+    timeframe TEXT NOT NULL,
+    poc_price REAL NOT NULL,
+    vah_price REAL NOT NULL,
+    val_price REAL NOT NULL,
+    volume_nodes_json TEXT NOT NULL DEFAULT '[]',
+    captured_at TEXT NOT NULL,
+    UNIQUE(symbol, timeframe, captured_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_vp_cache_symbol
+    ON volume_profile_cache(symbol, timeframe, captured_at DESC);

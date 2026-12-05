@@ -1,6 +1,6 @@
 import type { AgentRun, OverviewResponse, PipelineState, SignalRecord, SystemEvent } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001";
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -56,6 +56,11 @@ export const api = {
     }),
   togglePause: (enabled: boolean) =>
     fetchJson<{ paused: boolean }>("/api/pause", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    }),
+  toggleSystemActive: (enabled: boolean) =>
+    fetchJson<{ system_active: boolean }>("/api/system-active", {
       method: "POST",
       body: JSON.stringify({ enabled }),
     }),

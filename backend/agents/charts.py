@@ -168,85 +168,31 @@ class ChartsAgent:
             bear_points += 1
             conditions.append(f"M15 momentum supportive ({macd_state}, RSI={m15_rsi:.1f})")
 
+        # CHANGED: No longer calculate trade geometry here - AGY engine will do it
         direction: Direction | None = None
         setup_candidate = False
         setup_type = SetupType.NONE
-        entry_zone: dict[str, float] | None = None
-        stop_loss: float | None = None
-        targets: list[float] = []
-        invalidation = ""
-        risk_reward: float | None = None
 
         if bull_points >= 4 and bull_points >= bear_points + 2 and m15_atr > 0:
             direction = Direction.BUY
-        elif bear_points >= 4 and bear_points >= bull_points + 2 and m15_atr > 0:
-            direction = Direction.SELL
-        else:
-            limitations.append(
-                f"No decisive directional alignment (bull={bull_points}, bear={bear_points}); NO TRADE bias."
-            )
-
-        if direction == Direction.BUY:
             setup_candidate = True
             setup_type = (
                 SetupType.ICT_SWEEP_OB_FVG
                 if (any("BULLISH" in s for s in sweeps) and (active_bull_obs or active_bull_fvgs))
                 else SetupType.TREND_PULLBACK
             )
-            anchor_low = min(c.low for c in m15[-8:])
-            if active_bull_obs:
-                ob = active_bull_obs[-1]
-                anchor_low = min(anchor_low, ob.low)
-                entry_low = round(max(ob.low, last_price - m15_atr * 0.5), 6)
-                entry_high = round(max(entry_low, last_price), 6)
-            else:
-                entry_low = round(last_price - m15_atr * 0.35, 6)
-                entry_high = round(last_price, 6)
-            entry_mid = (entry_low + entry_high) / 2.0
-            stop_loss = round(anchor_low - m15_atr * 0.4, 6)
-            risk_dist = entry_mid - stop_loss
-            if risk_dist <= 0:
-                stop_loss = round(entry_mid - m15_atr * 1.2, 6)
-                risk_dist = entry_mid - stop_loss
-            targets = [
-                round(entry_mid + risk_dist * 1.5, 6),
-                round(entry_mid + risk_dist * 2.5, 6),
-                round(entry_mid + risk_dist * 3.0, 6),
-            ]
-            entry_zone = {"low": entry_low, "high": entry_high}
-            risk_reward = round((targets[1] - entry_mid) / risk_dist, 2) if risk_dist > 0 else None
-            invalidation = f"M15 close below bullish invalidation/OB low {stop_loss}"
-
-        elif direction == Direction.SELL:
+        elif bear_points >= 4 and bear_points >= bear_points + 2 and m15_atr > 0:
+            direction = Direction.SELL
             setup_candidate = True
             setup_type = (
                 SetupType.ICT_SWEEP_OB_FVG
                 if (any("BEARISH" in s for s in sweeps) and (active_bear_obs or active_bear_fvgs))
                 else SetupType.TREND_PULLBACK
             )
-            anchor_high = max(c.high for c in m15[-8:])
-            if active_bear_obs:
-                ob = active_bear_obs[-1]
-                anchor_high = max(anchor_high, ob.high)
-                entry_high = round(min(ob.high, last_price + m15_atr * 0.5), 6)
-                entry_low = round(min(entry_high, last_price), 6)
-            else:
-                entry_low = round(last_price, 6)
-                entry_high = round(last_price + m15_atr * 0.35, 6)
-            entry_mid = (entry_low + entry_high) / 2.0
-            stop_loss = round(anchor_high + m15_atr * 0.4, 6)
-            risk_dist = stop_loss - entry_mid
-            if risk_dist <= 0:
-                stop_loss = round(entry_mid + m15_atr * 1.2, 6)
-                risk_dist = stop_loss - entry_mid
-            targets = [
-                round(entry_mid - risk_dist * 1.5, 6),
-                round(entry_mid - risk_dist * 2.5, 6),
-                round(entry_mid - risk_dist * 3.0, 6),
-            ]
-            entry_zone = {"low": entry_low, "high": entry_high}
-            risk_reward = round((entry_mid - targets[1]) / risk_dist, 2) if risk_dist > 0 else None
-            invalidation = f"M15 close above bearish invalidation/OB high {stop_loss}"
+        else:
+            limitations.append(
+                f"No decisive directional alignment (bull={bull_points}, bear={bear_points}); NO TRADE bias."
+            )
 
         return ChartFinding(
             symbol=symbol,
@@ -269,11 +215,11 @@ class ChartsAgent:
             setup_candidate=setup_candidate,
             setup_type=setup_type,
             direction=direction,
-            entry_zone=entry_zone,
-            stop_loss=stop_loss,
-            targets=targets,
-            invalidation=invalidation,
-            risk_reward=risk_reward,
+            entry_zone=None,  # AGY engine calculates
+            stop_loss=None,  # AGY engine calculates
+            targets=[],  # AGY engine calculates
+            invalidation="",  # AGY engine calculates
+            risk_reward=None,  # AGY engine calculates
             conditions=conditions,
             limitations=limitations,
         )

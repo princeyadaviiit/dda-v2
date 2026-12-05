@@ -40,8 +40,10 @@ from backend.services import (
     AIReasoningWorker,
     ExecutionGateway,
     HealthService,
+    LearningEngine,
     SignalEngine,
     TelegramService,
+    VolumeProfileFetcher,
 )
 from .state_machine import PipelineStateTracker
 
@@ -65,6 +67,8 @@ class Orchestrator:
 
         self.execution_gateway = ExecutionGateway()
         self.ai_worker = AIReasoningWorker(settings, repo)
+        self.learning_engine = LearningEngine(self.ai_worker, repo)
+        self.volume_profile_fetcher = VolumeProfileFetcher(self.tv_client, repo)
         self.telegram = TelegramService(settings, repo)
         self.health_service = HealthService(
             settings=settings,
@@ -199,6 +203,17 @@ class Orchestrator:
         while not self._stop_event.is_set():
             force = self._scan_trigger.is_set()
             self._scan_trigger.clear()
+
+            # NEW: Check manual start control - only run when system is active
+            system_active = self.repo.get_system_active()
+
+            if not system_active and not force:
+                # System not manually started - skip analysis
+                try:
+                    await asyncio.wait_for(self._scan_trigger.wait(), timeout=30)
+                    continue
+                except asyncio.TimeoutError:
+                    continue
 
             if not self._paused or force:
                 try:
@@ -564,7 +579,7 @@ class Orchestrator:
             },
         )
 
-        # 4. CONFLUENCE + BOT 06 ANTIGRAVITY DECISION
+        # 4. CONFLUENCE + VOLUME PROFILE + BOT 06 ANTIGRAVITY DECISION
         self.tracker.state.current_stage = "CONFLUENCE"
         t_conf = time.perf_counter()
         five_score, _ = self.signal_engine._compute_five_factor(scout, news_res, sent_res, charts)
@@ -576,6 +591,14 @@ class Orchestrator:
             (time.perf_counter() - t_conf) * 1000.0,
         )
 
+        # NEW: Fetch Volume Profile for AGY analysis
+        volume_profile = None
+        if charts.setup_candidate and overall_dq == DataQuality.OK:
+            try:
+                volume_profile = await self.volume_profile_fetcher.fetch_volume_profile(tv_symbol, symbol, "H1")
+            except Exception as vp_exc:
+                self.repo.add_system_event("WARNING", "VolumeProfile", f"VP fetch failed for {symbol}: {vp_exc}", correlation_id=corr_id)
+
         t_b6 = time.perf_counter()
         should_invoke_ai = charts.setup_candidate and overall_dq == DataQuality.OK and conf_score >= 45
         decision = await self.decision_agent.decide(
@@ -586,6 +609,7 @@ class Orchestrator:
             news_res,
             sent_res,
             charts,
+            volume_profile=volume_profile,
             invoke_ai=should_invoke_ai,
         )
         b6_ms = (time.perf_counter() - t_b6) * 1000.0
@@ -691,6 +715,24 @@ class Orchestrator:
                 hit["hit_level"],
                 closed_at,
             )
+
+            # NEW: Generate learning lesson from this outcome
+            try:
+                await self.learning_engine.generate_lesson_from_outcome(
+                    signal_id=sig_data["signal_id"],
+                    signal_data=sig_data,
+                    outcome=hit["new_status"],
+                    hit_price=hit["hit_price"],
+                    hit_level=hit["hit_level"],
+                )
+            except Exception as learn_exc:
+                self.repo.add_system_event(
+                    "WARNING",
+                    "LearningEngine",
+                    f"Failed to generate lesson for {symbol} {hit['new_status']}: {learn_exc}",
+                    correlation_id=corr_id or sig_data.get("correlation_id", ""),
+                )
+
             await self._broadcast("signal_updated", updated or sig_data)
             outcomes.append({"signal_id": sig_data["signal_id"], **hit})
         return outcomes

@@ -1,6 +1,6 @@
 param(
     [int]$CdpPort = 9222,
-    [int]$BackendPort = 8000,
+    [int]$BackendPort = 8001,
     [int]$FrontendPort = 3000,
     [switch]$NoBrowser
 )
@@ -56,7 +56,7 @@ if ($agyExe) {
     Write-Warning "Antigravity CLI (agy.exe) not found in PATH or %LOCALAPPDATA%\agy\bin."
 }
 
-# 3. FastAPI Backend + Continuous 15m Orchestrator on 127.0.0.1:8000
+# 3. FastAPI Backend + Continuous 15m Orchestrator on 127.0.0.1:8001
 if (-not (Test-TcpPort -Port $BackendPort)) {
     Write-Host "Starting FastAPI backend & continuous orchestrator on 127.0.0.1:$BackendPort..." -ForegroundColor Cyan
     Start-Process -FilePath "python" `

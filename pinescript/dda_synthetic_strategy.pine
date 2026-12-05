@@ -1,0 +1,221 @@
+//@version=5
+strategy("DDA Agent Synthetic Indices Strategy - SNIPER + SCALP",
+         overlay=true,
+         initial_capital=1000,
+         default_qty_type=strategy.percent_of_equity,
+         default_qty_value=2,
+         commission_type=strategy.commission.percent,
+         commission_value=0.1)
+
+// ============================================================================
+// STRATEGY DESCRIPTION
+// ============================================================================
+// This strategy implements the DDA Agent's synthetic indices analysis:
+// 1. SNIPER TRADES: Multi-timeframe trend continuation with tight stops
+// 2. SCALP TRADES: Mean reversion on RSI extremes
+//
+// Best for: Deriv Volatility 75, 100 indices
+// Timeframes: M15 for context, M5 for structure, M1 for entry
+// ============================================================================
+
+// INPUTS
+tradeMode = input.string("BOTH", "Trade Mode", options=["SNIPER", "SCALP", "BOTH"])
+useM15Trend = input.bool(true, "SNIPER: Require M15 Trend Alignment")
+useTightStops = input.bool(true, "Use Tight Stops (0.3-0.6 ATR)")
+riskRewardMin = input.float(1.5, "Minimum Risk:Reward", minval=1.0, step=0.1)
+
+// ATR SETTINGS
+atrLength = input.int(14, "ATR Length")
+sniperStopATRMult = input.float(0.6, "SNIPER Stop (ATR Multiple)", step=0.1)
+scalpStopATRMult = input.float(0.3, "SCALP Stop (ATR Multiple)", step=0.1)
+
+// EMA SETTINGS (Multi-Timeframe)
+ema20Length = input.int(20, "M15 EMA Fast")
+ema50Length = input.int(50, "M15 EMA Slow")
+ema9Length = input.int(9, "M5 EMA Fast")
+ema21Length = input.int(21, "M5 EMA Slow")
+ema5Length = input.int(5, "M1 EMA Fast")
+ema13Length = input.int(13, "M1 EMA Slow")
+
+// RSI SETTINGS
+rsiLength = input.int(14, "RSI Length")
+rsiOversold = input.int(30, "RSI Oversold Level")
+rsiOverbought = input.int(70, "RSI Overbought Level")
+
+// TARGET MULTIPLIERS
+tp1Mult = input.float(1.5, "TP1 Multiplier", step=0.1)
+tp2Mult = input.float(2.5, "TP2 Multiplier", step=0.1)
+tp3Mult = input.float(4.0, "TP3 Multiplier (SNIPER only)", step=0.1)
+
+// ============================================================================
+// INDICATORS
+// ============================================================================
+
+// ATR for stop placement
+atr = ta.atr(atrLength)
+
+// M15 EMAs (simulated from current timeframe)
+ema20 = ta.ema(close, ema20Length)
+ema50 = ta.ema(close, ema50Length)
+
+// M5 EMAs
+ema9 = ta.ema(close, ema9Length)
+ema21 = ta.ema(close, ema21Length)
+
+// M1 EMAs (faster)
+ema5 = ta.ema(close, ema5Length)
+ema13 = ta.ema(close, ema13Length)
+
+// RSI on different timeframes
+rsi = ta.rsi(close, rsiLength)
+
+// MACD for M15 confirmation
+[macdLine, signalLine, _] = ta.macd(close, 12, 26, 9)
+macdBullish = macdLine > signalLine
+macdBearish = macdLine < signalLine
+
+// ============================================================================
+// SNIPER TRADE CONDITIONS
+// ============================================================================
+
+// BULLISH SNIPER: Multi-TF trend continuation
+sniperBullishCondition = true
+if useM15Trend
+    sniperBullishCondition := ema20 > ema50 and macdBullish  // M15 uptrend
+sniperBullishCondition := sniperBullishCondition and
+     ema9 > ema21 and  // M5 aligned
+     ema5 > ema13 and  // M1 aligned
+     rsi > 30 and rsi < 50  // M1 pullback reset
+
+// BEARISH SNIPER: Multi-TF trend continuation
+sniperBearishCondition = true
+if useM15Trend
+    sniperBearishCondition := ema20 < ema50 and macdBearish  // M15 downtrend
+sniperBearishCondition := sniperBearishCondition and
+     ema9 < ema21 and  // M5 aligned
+     ema5 < ema13 and  // M1 aligned
+     rsi > 50 and rsi < 70  // M1 pullback reset
+
+// ============================================================================
+// SCALP TRADE CONDITIONS
+// ============================================================================
+
+// BULLISH SCALP: Oversold mean reversion
+scalpBullishCondition = rsi < rsiOversold and rsi > 25 and ema5 > ema13
+
+// BEARISH SCALP: Overbought mean reversion
+scalpBearishCondition = rsi > rsiOverbought and rsi < 75 and ema5 < ema13
+
+// ============================================================================
+// ENTRY LOGIC
+// ============================================================================
+
+longCondition = false
+shortCondition = false
+isSniperTrade = false
+isScalpTrade = false
+
+if tradeMode == "SNIPER" or tradeMode == "BOTH"
+    if sniperBullishCondition
+        longCondition := true
+        isSniperTrade := true
+    if sniperBearishCondition
+        shortCondition := true
+        isSniperTrade := true
+
+if tradeMode == "SCALP" or tradeMode == "BOTH"
+    if scalpBullishCondition and not isSniperTrade
+        longCondition := true
+        isScalpTrade := true
+    if scalpBearishCondition and not isSniperTrade
+        shortCondition := true
+        isScalpTrade := true
+
+// ============================================================================
+// POSITION SIZING & STOP/TARGET CALCULATION
+// ============================================================================
+
+var float entryPrice = na
+var float stopLoss = na
+var float tp1 = na
+var float tp2 = na
+var float tp3 = na
+
+if longCondition and strategy.position_size == 0
+    entryPrice := close
+    stopMult = isSniperTrade ? sniperStopATRMult : scalpStopATRMult
+    stopLoss := close - atr * stopMult
+    risk = entryPrice - stopLoss
+
+    // Calculate targets
+    tp1 := entryPrice + risk * tp1Mult
+    tp2 := entryPrice + risk * tp2Mult
+    tp3 := isSniperTrade ? entryPrice + risk * tp3Mult : tp2
+
+    // Enter trade
+    tradeLabel = isSniperTrade ? "SNIPER LONG" : "SCALP LONG"
+    strategy.entry("Long", strategy.long, comment=tradeLabel)
+    strategy.exit("TP1", "Long", stop=stopLoss, limit=tp1, qty_percent=33)
+    strategy.exit("TP2", "Long", stop=stopLoss, limit=tp2, qty_percent=33)
+    strategy.exit("TP3", "Long", stop=stopLoss, limit=tp3, qty_percent=34)
+
+if shortCondition and strategy.position_size == 0
+    entryPrice := close
+    stopMult = isSniperTrade ? sniperStopATRMult : scalpStopATRMult
+    stopLoss := close + atr * stopMult
+    risk = stopLoss - entryPrice
+
+    // Calculate targets
+    tp1 := entryPrice - risk * tp1Mult
+    tp2 := entryPrice - risk * tp2Mult
+    tp3 := isSniperTrade ? entryPrice - risk * tp3Mult : tp2
+
+    // Enter trade
+    tradeLabel = isSniperTrade ? "SNIPER SHORT" : "SCALP SHORT"
+    strategy.entry("Short", strategy.short, comment=tradeLabel)
+    strategy.exit("TP1", "Short", stop=stopLoss, limit=tp1, qty_percent=33)
+    strategy.exit("TP2", "Short", stop=stopLoss, limit=tp2, qty_percent=33)
+    strategy.exit("TP3", "Short", stop=stopLoss, limit=tp3, qty_percent=34)
+
+// ============================================================================
+// VISUALIZATION
+// ============================================================================
+
+// Plot EMAs
+plot(ema20, "M15 EMA20", color=color.blue, linewidth=2)
+plot(ema50, "M15 EMA50", color=color.red, linewidth=2)
+plot(ema9, "M5 EMA9", color=color.aqua, linewidth=1)
+plot(ema21, "M5 EMA21", color=color.orange, linewidth=1)
+
+// Plot entry signals
+plotshape(longCondition and isSniperTrade, "SNIPER BUY", shape.triangleup, location.belowbar, color.green, size=size.normal)
+plotshape(shortCondition and isSniperTrade, "SNIPER SELL", shape.triangledown, location.abovebar, color.red, size=size.normal)
+plotshape(longCondition and isScalpTrade, "SCALP BUY", shape.circle, location.belowbar, color.lime, size=size.small)
+plotshape(shortCondition and isScalpTrade, "SCALP SELL", shape.circle, location.abovebar, color.maroon, size=size.small)
+
+// Background color for trade type
+bgcolor(isSniperTrade and longCondition ? color.new(color.green, 95) : na)
+bgcolor(isSniperTrade and shortCondition ? color.new(color.red, 95) : na)
+bgcolor(isScalpTrade and longCondition ? color.new(color.lime, 97) : na)
+bgcolor(isScalpTrade and shortCondition ? color.new(color.maroon, 97) : na)
+
+// ============================================================================
+// STRATEGY NOTES
+// ============================================================================
+// SNIPER TRADES:
+// - Hold for 20-50+ pips (TP3)
+// - Tight 0.6 ATR stops
+// - Requires multi-TF alignment
+// - Best for trending synthetic indices
+//
+// SCALP TRADES:
+// - Quick 5-15 pip targets
+// - Ultra-tight 0.3 ATR stops
+// - Mean reversion on RSI extremes
+// - Best for ranging/choppy conditions
+//
+// RECOMMENDED SETTINGS:
+// - Volatility 75: Default settings
+// - Volatility 100: Increase stop multipliers to 0.4/0.7
+// - Volatility 10/25: Decrease stop multipliers to 0.2/0.4
+// ============================================================================

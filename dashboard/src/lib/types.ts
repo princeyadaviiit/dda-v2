@@ -188,6 +188,7 @@ export interface OverviewResponse {
   broker_execution_enabled: boolean;
   kill_switch_active: boolean;
   paused: boolean;
+  system_active: boolean;
   selected_symbols?: string[];
   health: SystemHealth;
   pipeline: PipelineState;

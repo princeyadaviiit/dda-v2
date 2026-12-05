@@ -9,6 +9,27 @@ from pydantic import BaseModel, Field
 from .contracts import Action, Direction, utc_iso
 
 
+class VolumeProfileData(BaseModel):
+    """Volume Profile analysis data for a specific timeframe."""
+    timeframe: str
+    poc_price: float  # Point of Control
+    vah_price: float  # Value Area High
+    val_price: float  # Value Area Low
+    volume_nodes: list[dict[str, float]] = Field(default_factory=list)
+    captured_at: str = Field(default_factory=utc_iso)
+
+
+class TradeLesson(BaseModel):
+    """Past trade lesson for learning system."""
+    lesson_id: str
+    symbol: str
+    setup_type: str
+    outcome: str
+    lesson_learned: str
+    lesson_category: str
+    importance_score: float
+
+
 class EvidencePacket(BaseModel):
     schema_version: str = "1.0"
     packet_id: str = Field(default_factory=lambda: str(uuid4()))
@@ -20,21 +41,48 @@ class EvidencePacket(BaseModel):
     news: dict[str, Any]
     sentiment: dict[str, Any]
     charts: dict[str, Any]
+    volume_profile: dict[str, Any] | None = None  # NEW: Volume Profile data
+    past_lessons: list[dict[str, Any]] = Field(default_factory=list)  # NEW: Learning from history
     disagreements: list[str] = Field(default_factory=list)
     missing_fields: list[str] = Field(default_factory=list)
     risk_constraints: dict[str, Any] = Field(default_factory=dict)
 
 
+class TargetLevel(BaseModel):
+    """Individual target level with rationale."""
+    level: float
+    type: str  # TP1, TP2, TP3
+    rationale: str
+
+
+class TradeGeometry(BaseModel):
+    """Complete trade geometry calculated by AGY engine."""
+    entry_price: float
+    entry_rationale: str
+    stop_loss: float
+    stop_rationale: str
+    targets: list[TargetLevel] = Field(default_factory=list)
+    risk_reward: float
+    invalidation_price: float
+    invalidation_rule: str
+
+
 class DecisionProposal(BaseModel):
-    schema_version: str = "1.0"
+    schema_version: str = "1.1"  # Incremented for new structure
     symbol: str
     as_of: str = Field(default_factory=utc_iso)
     action: Action = Action.WAIT
     direction: Direction | None = None
     setup_id: str | None = None
+
+    # NEW: Structured trade geometry (replaces old entry/stop_loss/take_profit)
+    trade_geometry: TradeGeometry | None = None
+
+    # Legacy fields for backward compatibility (will be populated from trade_geometry)
     entry: float | None = None
     stop_loss: float | None = None
     take_profit: list[float] = Field(default_factory=list)
+
     time_horizon: str = "intraday"
     confidence: float = 0.0
     confidence_meaning: str = "qualitative model confidence, not win probability"
@@ -43,8 +91,13 @@ class DecisionProposal(BaseModel):
     contradicting_evidence_ids: list[str] = Field(default_factory=list)
     invalidations: list[str] = Field(default_factory=list)
     missing_information: list[str] = Field(default_factory=list)
+
+    # NEW: Volume Profile and learning tracking
+    volume_profile_analysis: str = ""
+    lessons_applied: list[str] = Field(default_factory=list)
+
     model_id: str = "deterministic-fallback"
-    prompt_version: str = "decision-v1"
+    prompt_version: str = "decision-v2"  # Incremented for AGY-primary flow
     created_at: str = Field(default_factory=utc_iso)
 
 

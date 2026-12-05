@@ -1,0 +1,76 @@
+# Deriv Synthetic Indices Configuration
+# Computer-generated indices with predictable volatility - NO NEWS/SENTIMENT
+
+synthetic_indices:
+  - VOLATILITY_10_1S_INDEX  # V10 1S - Updates every second
+  - VOLATILITY_25_1S_INDEX  # V25 1S
+  - VOLATILITY_50_1S_INDEX  # V50 1S
+  - VOLATILITY_75_1S_INDEX  # V75 1S - Most popular
+  - VOLATILITY_100_1S_INDEX # V100 1S
+  - VOLATILITY_10_INDEX     # V10 - Standard tick
+  - VOLATILITY_25_INDEX     # V25
+  - VOLATILITY_50_INDEX     # V50
+  - VOLATILITY_75_INDEX     # V75 - Most popular
+  - VOLATILITY_100_INDEX    # V100
+  - BOOM_1000_INDEX         # Boom 1000 - Spike patterns
+  - BOOM_500_INDEX          # Boom 500
+  - CRASH_1000_INDEX        # Crash 1000 - Drop patterns
+  - CRASH_500_INDEX         # Crash 500
+
+# TradingView symbols for Deriv synthetics
+synthetic_provider_map:
+  VOLATILITY_75_1S_INDEX: "DERIV:VOLATILITY_75_1S_INDEX"
+  VOLATILITY_75_INDEX: "DERIV:VOLATILITY_75_INDEX"
+  VOLATILITY_100_1S_INDEX: "DERIV:VOLATILITY_100_1S_INDEX"
+  VOLATILITY_100_INDEX: "DERIV:VOLATILITY_100_INDEX"
+  VOLATILITY_10_1S_INDEX: "DERIV:VOLATILITY_10_1S_INDEX"
+  VOLATILITY_25_1S_INDEX: "DERIV:VOLATILITY_25_1S_INDEX"
+  VOLATILITY_50_1S_INDEX: "DERIV:VOLATILITY_50_1S_INDEX"
+  BOOM_1000_INDEX: "DERIV:BOOM_1000_INDEX"
+  BOOM_500_INDEX: "DERIV:BOOM_500_INDEX"
+  CRASH_1000_INDEX: "DERIV:CRASH_1000_INDEX"
+  CRASH_500_INDEX: "DERIV:CRASH_500_INDEX"
+
+# Pip sizes for synthetics (adjust based on typical price ranges)
+synthetic_pip_sizes:
+  VOLATILITY_75_1S_INDEX: 0.01
+  VOLATILITY_75_INDEX: 0.01
+  VOLATILITY_100_1S_INDEX: 0.01
+  VOLATILITY_100_INDEX: 0.01
+  VOLATILITY_10_1S_INDEX: 0.01
+  VOLATILITY_25_1S_INDEX: 0.01
+  VOLATILITY_50_1S_INDEX: 0.01
+  BOOM_1000_INDEX: 0.01
+  BOOM_500_INDEX: 0.01
+  CRASH_1000_INDEX: 0.01
+  CRASH_500_INDEX: 0.01
+
+# Timeframes for synthetic indices (use shorter TFs due to constant generation)
+synthetic_timeframes:
+  context: M15      # Context timeframe
+  structure: M5     # Structure timeframe
+  confirmation: M1  # Entry confirmation
+  scalp: S15        # 15-second for ultra-scalping
+
+synthetic_tv_resolutions:
+  M15: "15"
+  M5: "5"
+  M1: "1"
+  S15: "15S"  # 15 seconds
+
+# Volatility characteristics (annual volatility percentage)
+volatility_specs:
+  VOLATILITY_10_INDEX: 10
+  VOLATILITY_10_1S_INDEX: 10
+  VOLATILITY_25_INDEX: 25
+  VOLATILITY_25_1S_INDEX: 25
+  VOLATILITY_50_INDEX: 50
+  VOLATILITY_50_1S_INDEX: 50
+  VOLATILITY_75_INDEX: 75
+  VOLATILITY_75_1S_INDEX: 75
+  VOLATILITY_100_INDEX: 100
+  VOLATILITY_100_1S_INDEX: 100
+  BOOM_1000_INDEX: 150   # Spike-based volatility
+  BOOM_500_INDEX: 150
+  CRASH_1000_INDEX: 150  # Drop-based volatility
+  CRASH_500_INDEX: 150

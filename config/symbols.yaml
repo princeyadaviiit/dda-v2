@@ -8,6 +8,7 @@ allowed_symbols:
   - USDCAD
   - NZDUSD
   - XAUUSD
+  - BTCUSD  # Bitcoin - 24/7 crypto trading
 
 timeframes:
   context: H4
@@ -32,6 +33,7 @@ provider_symbol_map:
   USDCAD: "FX:USDCAD"
   NZDUSD: "FX:NZDUSD"
   XAUUSD: "OANDA:XAUUSD"
+  BTCUSD: "BITSTAMP:BTCUSD"  # Bitcoin from Bitstamp exchange
 
 pip_sizes:
   EURUSD: 0.0001
@@ -42,3 +44,4 @@ pip_sizes:
   USDCAD: 0.0001
   NZDUSD: 0.0001
   XAUUSD: 0.1
+  BTCUSD: 1.0  # 1 pip = $1 for Bitcoin

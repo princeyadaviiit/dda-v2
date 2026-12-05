@@ -15,6 +15,10 @@ class ToggleRequest(BaseModel):
     enabled: bool
 
 
+class TradingModeRequest(BaseModel):
+    mode: str  # "REAL_MARKETS" or "SYNTHETIC_INDICES"
+
+
 class SymbolSelectionRequest(BaseModel):
     symbols: list[str]
 
@@ -43,13 +47,22 @@ def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> 
         snapshots = orchestrator.repo.get_market_snapshots()
         signals = orchestrator.repo.get_signals(limit=25)
         events = orchestrator.repo.get_system_events(limit=30)
-        selected_symbols = orchestrator.repo.get_selected_symbols(orchestrator.settings.allowed_symbols)
+
+        trading_mode = orchestrator.repo.get_state("trading_mode", "REAL_MARKETS")
+
+        if trading_mode == "SYNTHETIC_INDICES":
+            selected_symbols = orchestrator.repo.get_selected_symbols(orchestrator.settings.synthetic_indices)
+        else:
+            selected_symbols = orchestrator.repo.get_selected_symbols(orchestrator.settings.allowed_symbols)
+
         return {
             "timestamp_utc": utc_iso(),
             "execution_mode": "SIGNAL_ONLY",
             "broker_execution_enabled": False,
             "kill_switch_active": orchestrator.repo.get_kill_switch(),
             "paused": orchestrator.is_paused(),
+            "system_active": orchestrator.repo.get_system_active(),
+            "trading_mode": trading_mode,
             "selected_symbols": selected_symbols,
             "health": health.model_dump(),
             "pipeline": orchestrator.tracker.state.model_dump(),
@@ -177,6 +190,39 @@ def create_router(orchestrator: Orchestrator, ws_manager: ConnectionManager) -> 
     async def toggle_pause(body: ToggleRequest) -> dict[str, Any]:
         orchestrator.set_paused(body.enabled)
         return {"paused": orchestrator.is_paused(), "timestamp_utc": utc_iso()}
+
+    @router.post("/system-active")
+    async def toggle_system_active(body: ToggleRequest) -> dict[str, Any]:
+        """Manual start/stop control for trading system."""
+        orchestrator.repo.set_system_active(body.enabled)
+        orchestrator.repo.add_system_event(
+            "INFO",
+            "API",
+            f"System {'STARTED' if body.enabled else 'STOPPED'} via manual control.",
+        )
+        # If starting system, trigger immediate scan
+        if body.enabled:
+            orchestrator.trigger_immediate_scan()
+        return {"system_active": body.enabled, "timestamp_utc": utc_iso()}
+
+    @router.post("/trading-mode")
+    async def set_trading_mode(body: TradingModeRequest) -> dict[str, Any]:
+        """Switch between REAL_MARKETS and SYNTHETIC_INDICES analysis modes."""
+        mode = body.mode.upper()
+        if mode not in {"REAL_MARKETS", "SYNTHETIC_INDICES"}:
+            raise HTTPException(status_code=400, detail="Invalid mode. Use REAL_MARKETS or SYNTHETIC_INDICES")
+
+        orchestrator.repo.set_state("trading_mode", mode)
+        orchestrator.repo.add_system_event(
+            "INFO",
+            "API",
+            f"Trading mode switched to {mode}",
+        )
+
+        # Clear selected symbols when switching modes
+        orchestrator.repo.set_state("selected_symbols", "[]")
+
+        return {"trading_mode": mode, "timestamp_utc": utc_iso()}
 
     @router.websocket("/ws/live")
     async def websocket_endpoint(websocket: WebSocket) -> None:

@@ -533,3 +533,138 @@ class Repository:
         normalized = [sym for sym in allowed_symbols if sym in requested_set]
         self.set_state("selected_symbols", json.dumps(normalized))
         return normalized
+
+    # NEW: Manual Start Control
+    def get_system_active(self) -> bool:
+        """Get manual start control flag - system only runs when True."""
+        return self.get_state("system_active", "false").lower() == "true"
+
+    def set_system_active(self, active: bool) -> None:
+        """Set manual start control flag."""
+        self.set_state("system_active", "true" if active else "false")
+
+    # NEW: Trade Learning System
+    def save_trade_lesson(
+        self,
+        lesson_id: str,
+        signal_id: str,
+        symbol: str,
+        setup_type: str,
+        direction: str,
+        entry_conditions: dict[str, Any],
+        decision_rationale: str,
+        outcome: str,
+        outcome_price: float,
+        outcome_timestamp: str,
+        lesson_learned: str,
+        lesson_category: str = "structure",
+        importance_score: float = 1.0,
+    ) -> None:
+        """Save a learned lesson from a completed trade (SL or TP hit)."""
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO trade_lessons (
+                    lesson_id, signal_id, symbol, setup_type, direction,
+                    entry_conditions_json, decision_rationale, outcome,
+                    outcome_price, outcome_timestamp, lesson_learned,
+                    lesson_category, importance_score, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    lesson_id,
+                    signal_id,
+                    symbol,
+                    setup_type,
+                    direction,
+                    json.dumps(entry_conditions),
+                    decision_rationale,
+                    outcome,
+                    outcome_price,
+                    outcome_timestamp,
+                    lesson_learned,
+                    lesson_category,
+                    importance_score,
+                    utc_iso(),
+                ),
+            )
+
+    def get_recent_lessons(self, symbol: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Retrieve recent trade lessons for learning injection into AGY prompt."""
+        with self.db.session() as conn:
+            if symbol:
+                rows = conn.execute(
+                    """
+                    SELECT lesson_id, symbol, setup_type, direction, outcome,
+                           lesson_learned, lesson_category, importance_score, created_at
+                    FROM trade_lessons
+                    WHERE symbol = ?
+                    ORDER BY importance_score DESC, created_at DESC
+                    LIMIT ?
+                    """,
+                    (symbol, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT lesson_id, symbol, setup_type, direction, outcome,
+                           lesson_learned, lesson_category, importance_score, created_at
+                    FROM trade_lessons
+                    ORDER BY importance_score DESC, created_at DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    # NEW: Volume Profile Cache
+    def save_volume_profile(
+        self,
+        symbol: str,
+        timeframe: str,
+        poc_price: float,
+        vah_price: float,
+        val_price: float,
+        volume_nodes: list[dict[str, float]],
+    ) -> None:
+        """Cache Volume Profile data fetched from TradingView."""
+        with self.db.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO volume_profile_cache (
+                    symbol, timeframe, poc_price, vah_price, val_price,
+                    volume_nodes_json, captured_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    symbol,
+                    timeframe,
+                    poc_price,
+                    vah_price,
+                    val_price,
+                    json.dumps(volume_nodes),
+                    utc_iso(),
+                ),
+            )
+
+    def get_latest_volume_profile(self, symbol: str, timeframe: str) -> dict[str, Any] | None:
+        """Retrieve most recent Volume Profile for a symbol/timeframe."""
+        with self.db.session() as conn:
+            row = conn.execute(
+                """
+                SELECT poc_price, vah_price, val_price, volume_nodes_json, captured_at
+                FROM volume_profile_cache
+                WHERE symbol = ? AND timeframe = ?
+                ORDER BY captured_at DESC
+                LIMIT 1
+                """,
+                (symbol, timeframe),
+            ).fetchone()
+        if row:
+            result = dict(row)
+            try:
+                result["volume_nodes"] = json.loads(result.pop("volume_nodes_json", "[]"))
+            except json.JSONDecodeError:
+                result["volume_nodes"] = []
+            return result
+        return None

@@ -45,7 +45,7 @@ class Settings:
     project_root: Path = PROJECT_ROOT
     db_path: Path = field(default_factory=lambda: PROJECT_ROOT / os.getenv("DDA_DB_PATH", "dda_agent.db"))
     host: str = field(default_factory=lambda: os.getenv("DDA_HOST", "127.0.0.1"))
-    port: int = field(default_factory=lambda: _env_int("DDA_PORT", 8000))
+    port: int = field(default_factory=lambda: _env_int("DDA_PORT", 8001))
 
     # Safety invariant: always signal-only, never broker execution.
     execution_mode: str = "SIGNAL_ONLY"
@@ -53,6 +53,7 @@ class Settings:
 
     # Loaded YAML configs
     symbols_cfg: dict[str, Any] = field(default_factory=lambda: _load_yaml(CONFIG_DIR / "symbols.yaml"))
+    synthetics_cfg: dict[str, Any] = field(default_factory=lambda: _load_yaml(CONFIG_DIR / "synthetics.yaml"))
     risk_cfg: dict[str, Any] = field(default_factory=lambda: _load_yaml(CONFIG_DIR / "risk.yaml"))
     runtime_cfg: dict[str, Any] = field(default_factory=lambda: _load_yaml(CONFIG_DIR / "runtime.yaml"))
     signal_cfg: dict[str, Any] = field(default_factory=lambda: _load_yaml(CONFIG_DIR / "signal.yaml"))
@@ -103,6 +104,24 @@ class Settings:
         ]))
 
     @property
+    def synthetic_indices(self) -> list[str]:
+        """Deriv synthetic indices for separate analysis mode."""
+        return list(self.synthetics_cfg.get("synthetic_indices", []))
+
+    @property
+    def synthetic_provider_map(self) -> dict[str, str]:
+        return dict(self.synthetics_cfg.get("synthetic_provider_map", {}))
+
+    @property
+    def synthetic_pip_sizes(self) -> dict[str, float]:
+        return {k: float(v) for k, v in self.synthetics_cfg.get("synthetic_pip_sizes", {}).items()}
+
+    @property
+    def volatility_specs(self) -> dict[str, int]:
+        """Annual volatility percentage for each synthetic index."""
+        return {k: int(v) for k, v in self.synthetics_cfg.get("volatility_specs", {}).items()}
+
+    @property
     def provider_symbol_map(self) -> dict[str, str]:
         return dict(self.symbols_cfg.get("provider_symbol_map", {}))
 
@@ -145,10 +164,16 @@ class Settings:
             "execution_mode": self.execution_mode,
             "live_trading_enabled": False,
             "allowed_symbols": self.allowed_symbols,
+            "synthetic_indices": self.synthetic_indices,
             "timeframes": self.symbols_cfg.get("timeframes", {
                 "context": "H4", "structure": "H1", "confirmation": "M15", "refinement": "M5"
             }),
+            "synthetic_timeframes": self.synthetics_cfg.get("synthetic_timeframes", {
+                "context": "M15", "structure": "M5", "confirmation": "M1", "scalp": "S15"
+            }),
             "provider_symbol_map": self.provider_symbol_map,
+            "synthetic_provider_map": self.synthetic_provider_map,
+            "volatility_specs": self.volatility_specs,
             "risk_policy": self.risk_cfg,
             "signal_scoring": self.signal_cfg,
             "runtime": {

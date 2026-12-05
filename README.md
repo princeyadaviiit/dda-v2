@@ -31,7 +31,7 @@ Pipeline:
 ```
 
 ### Monitored Universe & Timeframes
-- **8 Allowlisted Instruments:** `EURUSD`, `GBPUSD`, `USDJPY`, `USDCHF`, `AUDUSD`, `USDCAD`, `NZDUSD`, `XAUUSD`
+- **9 Allowlisted Instruments:** `EURUSD`, `GBPUSD`, `USDJPY`, `USDCHF`, `AUDUSD`, `USDCAD`, `NZDUSD`, `XAUUSD`, `BTCUSD`
 - **Timeframes:** `H4` (macro directional context), `H1` (structure / Order Blocks / FVGs / OTE), `M15` (liquidity sweeps / BOS / CHoCH / MACD & RSI triggers), `M5` (optional refinement)
 
 ---
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\Start-DDA-FullSystem.ps1
 This single script automatically:
 1. Launches Chrome with an isolated profile (`%LOCALAPPDATA%\DDA-Agent\ChromeProfile`), loopback **Chrome DevTools Protocol** on `127.0.0.1:9222`, and opens **TradingView** (`https://www.tradingview.com/chart/`).
 2. Verifies **Antigravity CLI Thinking Engine** (`agy.exe`) and ensures both `tradingview` and `chrome-devtools` MCP servers are registered (`agy mcp list`).
-3. Starts the **FastAPI Backend & Continuous 15-Minute Orchestrator** at `http://127.0.0.1:8000` (without spawning duplicates if already listening).
+3. Starts the **FastAPI Backend & Continuous 15-Minute Orchestrator** at `http://127.0.0.1:8001` (without spawning duplicates if already listening).
 4. Builds (if needed) and starts the **Next.js Plain-White Terminal Dashboard** at `http://127.0.0.1:3000`, then opens it in your browser.
 
 To stop the backend and dashboard cleanly (and optionally the Chrome CDP window):
@@ -92,13 +92,13 @@ npx -y chrome-devtools-mcp --browserUrl http://127.0.0.1:9222 --no-usage-statist
 node D:\claude\tradingview-mcp\src\server.js
 ```
 
-### Step 3: Start the FastAPI Backend & Continuous 15-Minute Orchestrator (`127.0.0.1:8000`)
+### Step 3: Start the FastAPI Backend & Continuous 15-Minute Orchestrator (`127.0.0.1:8001`)
 ```powershell
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001
 ```
-- Health endpoint: `http://127.0.0.1:8000/api/health`
-- Full API docs: `http://127.0.0.1:8000/docs`
-- Live WebSocket stream: `ws://127.0.0.1:8000/api/ws/live`
+- Health endpoint: `http://127.0.0.1:8001/api/health`
+- Full API docs: `http://127.0.0.1:8001/docs`
+- Live WebSocket stream: `ws://127.0.0.1:8001/api/ws/live`
 
 ### Step 4: Start the Next.js Financial Terminal Dashboard (`127.0.0.1:3000`)
 ```powershell

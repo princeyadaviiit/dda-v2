@@ -35,6 +35,8 @@ class DecisionAgent:
         news: NewsFinding,
         sentiment: SentimentFinding,
         charts: ChartFinding,
+        volume_profile: dict[str, Any] | None = None,
+        past_lessons: list[dict[str, Any]] | None = None,
     ) -> EvidencePacket:
         disagreements: list[str] = []
         missing_fields = list(scout.missing_fields)
@@ -94,17 +96,18 @@ class DecisionAgent:
                 "liquidity_sweeps": charts.liquidity_sweeps[:4],
                 "fvg_count": len([f for f in charts.fvgs if not f.mitigated]),
                 "ob_count": len([o for o in charts.order_blocks if not o.mitigated]),
+                "fvg_bull_active": [{"timeframe": f.timeframe, "high": f.high, "low": f.low} for f in charts.fvgs if f.kind == "FVG_BULL" and not f.mitigated][:3],
+                "fvg_bear_active": [{"timeframe": f.timeframe, "high": f.high, "low": f.low} for f in charts.fvgs if f.kind == "FVG_BEAR" and not f.mitigated][:3],
+                "ob_bull_active": [{"timeframe": o.timeframe, "high": o.high, "low": o.low} for o in charts.order_blocks if o.kind == "OB_BULL" and not o.mitigated][:3],
+                "ob_bear_active": [{"timeframe": o.timeframe, "high": o.high, "low": o.low} for o in charts.order_blocks if o.kind == "OB_BEAR" and not o.mitigated][:3],
                 "indicators": charts.indicators,
                 "ote_zone": charts.ote_zone,
                 "setup_candidate": charts.setup_candidate,
                 "setup_type": charts.setup_type.value,
                 "direction": charts.direction.value if charts.direction else None,
-                "entry_zone": charts.entry_zone,
-                "stop_loss": charts.stop_loss,
-                "targets": charts.targets,
-                "invalidation": charts.invalidation,
-                "risk_reward": charts.risk_reward,
             },
+            volume_profile=volume_profile,
+            past_lessons=past_lessons or [],
             disagreements=disagreements,
             missing_fields=list(dict.fromkeys(missing_fields)),
             risk_constraints={"mode": "SIGNAL_ONLY", "minimum_rr": self.min_rr},
@@ -119,12 +122,22 @@ class DecisionAgent:
         news: NewsFinding,
         sentiment: SentimentFinding,
         charts: ChartFinding,
+        volume_profile: dict[str, Any] | None = None,
         invoke_ai: bool = True,
     ) -> DecisionProposal:
         if symbol not in self.allowed_symbols:
             return DecisionProposal(symbol=symbol, action=Action.SKIP, thesis="Symbol outside allowlist.")
 
-        packet = self.build_evidence_packet(symbol, quote, scout, news, sentiment, charts)
+        # Fetch recent lessons for this symbol
+        from backend.database import Repository
+        repo: Repository = self.ai_worker.repo  # Access repo via ai_worker
+        past_lessons = repo.get_recent_lessons(symbol=symbol, limit=50)
+
+        packet = self.build_evidence_packet(
+            symbol, quote, scout, news, sentiment, charts,
+            volume_profile=volume_profile,
+            past_lessons=past_lessons
+        )
 
         if not charts.setup_candidate or charts.direction is None:
             return DecisionProposal(
@@ -140,7 +153,8 @@ class DecisionAgent:
 
         if invoke_ai:
             proposal = await self.ai_worker.reason_on_packet(correlation_id, packet)
-            # Deterministic guard: AI cannot change symbol or invent missing geometry
+
+            # Deterministic guard: validate AGY output
             if proposal.action in {Action.BUY, Action.SELL}:
                 if proposal.direction != charts.direction:
                     return DecisionProposal(
@@ -154,33 +168,31 @@ class DecisionAgent:
                         missing_information=packet.missing_fields,
                         model_id=proposal.model_id,
                     )
-                if proposal.entry is None and charts.entry_zone:
-                    proposal.entry = round((charts.entry_zone["low"] + charts.entry_zone["high"]) / 2.0, 6)
-                if proposal.stop_loss is None:
-                    proposal.stop_loss = charts.stop_loss
-                if not proposal.take_profit:
-                    proposal.take_profit = charts.targets
-                if not proposal.invalidations and charts.invalidation:
-                    proposal.invalidations = [charts.invalidation]
+
+                # Ensure trade_geometry exists when action is BUY/SELL
+                if proposal.trade_geometry is None:
+                    return DecisionProposal(
+                        symbol=symbol,
+                        as_of=packet.as_of,
+                        action=Action.WAIT,
+                        direction=None,
+                        confidence=0.0,
+                        thesis="AGY failed to provide complete trade_geometry; failing closed to WAIT.",
+                        missing_information=packet.missing_fields + ["trade_geometry"],
+                        model_id=proposal.model_id,
+                    )
+
             return proposal
 
-        entry_mid = (
-            round((charts.entry_zone["low"] + charts.entry_zone["high"]) / 2.0, 6)
-            if charts.entry_zone
-            else quote.last
-        )
+        # Fallback when AI is not invoked (cooldown/budget)
         return DecisionProposal(
             symbol=symbol,
             as_of=packet.as_of,
-            action=Action(charts.direction.value),
-            direction=charts.direction,
-            entry=entry_mid,
-            stop_loss=charts.stop_loss,
-            take_profit=charts.targets,
-            confidence=0.6,
-            thesis="Deterministic ICT alignment (AI reasoning deferred by budget/cooldown).",
+            action=Action.WAIT,
+            direction=None,
+            confidence=0.5,
+            thesis="Deterministic ICT setup detected but AI reasoning deferred by budget/cooldown.",
             supporting_evidence_ids=charts.conditions[:4],
-            invalidations=[charts.invalidation] if charts.invalidation else [],
             missing_information=packet.missing_fields,
             model_id="deterministic-fallback",
         )

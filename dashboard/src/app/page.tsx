@@ -98,6 +98,17 @@ export default function DashboardPage() {
     }
   };
 
+  const handleToggleSystemActive = async () => {
+    if (!data) return;
+    setBusyAction("system");
+    try {
+      await api.toggleSystemActive(!data.system_active);
+      await loadOverview();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleUpdateSelectedSymbols = async (symbols: string[]) => {
     setBusyAction("pairs");
     try {
@@ -119,6 +130,7 @@ export default function DashboardPage() {
         onScan={handleScan}
         onTogglePause={handleTogglePause}
         onToggleKillSwitch={handleToggleKillSwitch}
+        onToggleSystemActive={handleToggleSystemActive}
       />
 
       <nav className="border-b border-slate-200 bg-slate-50/70">
